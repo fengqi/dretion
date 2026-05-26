@@ -1,0 +1,17 @@
+.git/
+.gitignore
+.github/
+docs/
+*.md
+LICENSE
+.env
+.DS_Store
+build/
+.dart_tool/
+.packages
+.idea/
+.vscode/
+frontend/android/
+frontend/ios/
+frontend/test/
+backend/test/

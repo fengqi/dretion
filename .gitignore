@@ -1,32 +1,44 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
+# Dart
+.dart_tool/
+.packages
+build/
+*.log
 
-# Test binary, built with `go test -c`
-*.test
+# Flutter
+**/ios/Flutter/
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/macos/Flutter/
+**/macos/Pods/
 
-# Code coverage profiles and other test artifacts
-*.out
-coverage.*
-*.coverprofile
-profile.cov
+# Android
+**/android/.gradle/
+**/android/app/build/
+**/android/local.properties
+**/android/key.properties
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
+# Node / Docusaurus
+docs/website/node_modules/
+docs/website/.docusaurus/
+docs/website/build/
 
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
+# Env
 .env
 
-# Editor/IDE
-# .idea/
-# .vscode/
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.apk
+*.aab
+*.ipa
+*.app
