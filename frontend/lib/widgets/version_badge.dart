@@ -19,18 +19,24 @@ class VersionBadge extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 4),
-        Text(
-          software.currentVersion ?? '-',
-          style: TextStyle(fontWeight: FontWeight.w600, color: color),
+        Flexible(
+          child: Text(
+            software.currentVersion ?? '-',
+            style: TextStyle(fontWeight: FontWeight.w600, color: color),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         if (software.latestVersion != null) ...[
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Icon(Icons.arrow_forward, size: 14, color: Colors.grey),
           ),
-          Text(
-            software.latestVersion!,
-            style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.grey),
+          Flexible(
+            child: Text(
+              software.latestVersion!,
+              style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.grey),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
         const SizedBox(width: 6),

@@ -21,18 +21,21 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
   final _apiUrlCtrl = TextEditingController();
   final _expressionCtrl = TextEditingController();
   final _selectorCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
   final _currentVersionCtrl = TextEditingController();
   final _cvApiUrlCtrl = TextEditingController();
   final _cvExpressionCtrl = TextEditingController();
   final _cvSelectorCtrl = TextEditingController();
+  final _cvBodyCtrl = TextEditingController();
   final AuthConfig _lvAuth = AuthConfig();
   final AuthConfig _cvAuth = AuthConfig();
 
   String _checkType = 'github_release';
+  String _method = 'GET';
   String _currentVersionType = 'manual';
+  String _cvMethod = 'GET';
   List<String> _notifyChannels = [];
   bool _loading = false;
-  bool _useGithubToken = false;
 
   @override
   void initState() {
@@ -63,6 +66,8 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
           _cvApiUrlCtrl.text = cvConfig['url'] as String? ?? '';
           _cvExpressionCtrl.text = cvConfig['expression'] as String? ?? '';
           _cvSelectorCtrl.text = cvConfig['selector'] as String? ?? '';
+          _cvBodyCtrl.text = cvConfig['body'] as String? ?? '';
+          _cvMethod = cvConfig['method'] as String? ?? 'GET';
           _cvAuth.loadFrom(cvConfig['auth'] as Map<String, dynamic>?);
         }
 
@@ -73,7 +78,8 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
           _apiUrlCtrl.text = config['url'] as String? ?? '';
           _expressionCtrl.text = config['expression'] as String? ?? '';
           _selectorCtrl.text = config['selector'] as String? ?? '';
-          _useGithubToken = config['use_github_token'] as bool? ?? false;
+          _bodyCtrl.text = config['body'] as String? ?? '';
+          _method = config['method'] as String? ?? 'GET';
           _lvAuth.loadFrom(config['auth'] as Map<String, dynamic>?);
         }
       });
@@ -88,10 +94,12 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
     _apiUrlCtrl.dispose();
     _expressionCtrl.dispose();
     _selectorCtrl.dispose();
+    _bodyCtrl.dispose();
     _currentVersionCtrl.dispose();
     _cvApiUrlCtrl.dispose();
     _cvExpressionCtrl.dispose();
     _cvSelectorCtrl.dispose();
+    _cvBodyCtrl.dispose();
     _lvAuth.dispose();
     _cvAuth.dispose();
     super.dispose();
@@ -112,13 +120,18 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
         return {
           'url': _apiUrlCtrl.text.trim(),
           'expression': _expressionCtrl.text.trim(),
-          'use_github_token': _useGithubToken,
+          'method': _method,
+          if (_method != 'GET' && _bodyCtrl.text.trim().isNotEmpty)
+            'body': _bodyCtrl.text.trim(),
           if (authJson.isNotEmpty) 'auth': authJson,
         };
       case 'html_scrape':
         return {
           'url': _apiUrlCtrl.text.trim(),
           'selector': _selectorCtrl.text.trim(),
+          'method': _method,
+          if (_method != 'GET' && _bodyCtrl.text.trim().isNotEmpty)
+            'body': _bodyCtrl.text.trim(),
           if (authJson.isNotEmpty) 'auth': authJson,
         };
       default:
@@ -133,12 +146,18 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
         return {
           'url': _cvApiUrlCtrl.text.trim(),
           'expression': _cvExpressionCtrl.text.trim(),
+          'method': _cvMethod,
+          if (_cvMethod != 'GET' && _cvBodyCtrl.text.trim().isNotEmpty)
+            'body': _cvBodyCtrl.text.trim(),
           if (authJson.isNotEmpty) 'auth': authJson,
         };
       case 'html_scrape':
         return {
           'url': _cvApiUrlCtrl.text.trim(),
           'selector': _cvSelectorCtrl.text.trim(),
+          'method': _cvMethod,
+          if (_cvMethod != 'GET' && _cvBodyCtrl.text.trim().isNotEmpty)
+            'body': _cvBodyCtrl.text.trim(),
           if (authJson.isNotEmpty) 'auth': authJson,
         };
       default:
@@ -258,6 +277,19 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _buildMethodSelector(forCurrentVersion: true),
+                const SizedBox(height: 12),
+                if (_cvMethod != 'GET')
+                  TextField(
+                    controller: _cvBodyCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: '请求体 (Request Body)',
+                      border: OutlineInputBorder(),
+                      hintText: '{"key": "value"}',
+                    ),
+                  ),
+                if (_cvMethod != 'GET') const SizedBox(height: 12),
                 if (_currentVersionType == 'api')
                   TextField(
                     controller: _cvExpressionCtrl,
@@ -309,6 +341,34 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
     );
   }
 
+  Widget _buildMethodSelector({bool forCurrentVersion = false}) {
+    final method = forCurrentVersion ? _cvMethod : _method;
+    return DropdownButtonFormField<String>(
+      value: method,
+      decoration: const InputDecoration(
+        labelText: '请求方式',
+        border: OutlineInputBorder(),
+      ),
+      items: const [
+        DropdownMenuItem(value: 'GET', child: Text('GET')),
+        DropdownMenuItem(value: 'POST', child: Text('POST')),
+        DropdownMenuItem(value: 'PUT', child: Text('PUT')),
+        DropdownMenuItem(value: 'PATCH', child: Text('PATCH')),
+        DropdownMenuItem(value: 'DELETE', child: Text('DELETE')),
+        DropdownMenuItem(value: 'HEAD', child: Text('HEAD')),
+      ],
+      onChanged: (v) {
+        setState(() {
+          if (forCurrentVersion) {
+            _cvMethod = v ?? 'GET';
+          } else {
+            _method = v ?? 'GET';
+          }
+        });
+      },
+    );
+  }
+
   List<Widget> _buildConfigFields() {
     switch (_checkType) {
       case 'github_release':
@@ -342,6 +402,19 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
             ),
           ),
           const SizedBox(height: 12),
+          _buildMethodSelector(),
+          const SizedBox(height: 12),
+          if (_method != 'GET')
+            TextField(
+              controller: _bodyCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '请求体 (Request Body)',
+                border: OutlineInputBorder(),
+                hintText: '{"key": "value"}',
+              ),
+            ),
+          if (_method != 'GET') const SizedBox(height: 12),
           TextField(
             controller: _expressionCtrl,
             decoration: const InputDecoration(
@@ -349,13 +422,6 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
               border: OutlineInputBorder(),
               hintText: '.version 或 .data.latest_version',
             ),
-          ),
-          const SizedBox(height: 12),
-          CheckboxListTile(
-            title: const Text('使用全局 GitHub Token'),
-            value: _useGithubToken,
-            onChanged: (v) => setState(() => _useGithubToken = v ?? false),
-            controlAffinity: ListTileControlAffinity.leading,
           ),
           const SizedBox(height: 12),
           _lvAuth.build(context, () => setState(() {})),
@@ -371,6 +437,19 @@ class _SoftwareFormPageState extends State<SoftwareFormPage> {
             ),
           ),
           const SizedBox(height: 12),
+          _buildMethodSelector(),
+          const SizedBox(height: 12),
+          if (_method != 'GET')
+            TextField(
+              controller: _bodyCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '请求体 (Request Body)',
+                border: OutlineInputBorder(),
+                hintText: '{"key": "value"}',
+              ),
+            ),
+          if (_method != 'GET') const SizedBox(height: 12),
           TextField(
             controller: _selectorCtrl,
             decoration: const InputDecoration(

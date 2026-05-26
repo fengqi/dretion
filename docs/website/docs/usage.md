@@ -41,6 +41,60 @@ sidebar_position: 4
   - `.release-version` — 类选择器
   - `table td:first-child a` — 表格首列链接
 
+##### CSS 选择器注意事项
+
+dretion 使用的 `csslib` 库（v1.0.2）支持的 CSS 选择器有限，以下为实测可用的语法：
+
+| 语法 | 示例 | 说明 |
+|------|------|------|
+| 标签选择器 | `td` | 按元素名匹配 |
+| 类选择器 | `.version` | 按 class 匹配 |
+| ID 选择器 | `#app` | 按 id 匹配 |
+| 后代组合器 | `table td` | 空格分隔，匹配任意后代 |
+| 子组合器 | `section > table` | `>` 匹配直接子元素 |
+| 相邻兄弟组合器 | `td:first-child + td` | `+` 匹配紧随的目标元素 |
+| 通用兄弟组合器 | `td:first-child ~ td` | `~` 匹配之后的所有兄弟元素 |
+| `:first-child` | `tr:first-child` | 父元素下的第一个子元素（仅算元素节点，忽略空白文本） |
+| `:last-child` | `tr:last-child` | 父元素下的最后一个子元素 |
+| `:only-child` | `td:only-child` | 父元素下唯一的子元素 |
+| `:nth-child(n)` | `td:nth-child(2)` | ⚠️ 按 DOM 节点索引（含空白文本节点），实际使用时可能需要调整 n 值 |
+
+**不支持的选择器：**
+- `:nth-of-type()` — 抛出 `UnimplementedError`
+- `:first-of-type` / `:last-of-type` — 同样未实现
+
+**HTML 空白文本节点的影响：**
+
+`package:html` 解析 HTML 时，换行和缩进会生成为文本节点。当使用 `:nth-child()` 时需注意实际索引：
+
+```html
+<tbody>
+  <tr>                               <!-- tbody 的第 2 个子节点（索引 1） -->
+    <td>版本</td>                    <!-- tr 的第 2 个子节点（索引 1） -->
+    <td>2.7.6</td>                   <!-- tr 的第 4 个子节点（索引 3） -->
+    <td class="text-center"></td>    <!-- tr 的第 6 个子节点（索引 5） -->
+  </tr>
+</tbody>
+```
+
+故 `td:nth-child(2)` 匹配的是 "版本" 而非 "2.7.6"。
+
+**推荐方案：用 `:first-child` + `+` 绕过文本节点**
+
+`+` 相邻兄弟组合器使用 `previousElementSibling`（仅算元素节点），不受空白文本节点影响：
+
+```
+tr:first-child td:first-child + td
+```
+
+该选择器取每个 table 第一行第一列的 `<td>` 的下一个 `<td>` 元素。配合 `.first` 匹配第一个 table 就是版本号。
+
+**调试技巧：**
+
+1. 浏览器 F12 → Elements 面板 → 右键目标元素 → **Copy → Copy selector** 可快速获得参考选择器
+2. 将获得的 `:nth-child()` 选择器按上述规则改写为 `:first-child` + `+` 的形式
+3. 也可使用 [SelectorGadget](https://selectorgadget.com) 在线点选生成
+
 ### 当前部署版本
 
 - **手动填写** — 当前在用的版本号

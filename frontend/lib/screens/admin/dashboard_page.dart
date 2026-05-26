@@ -83,6 +83,31 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  Future<void> _checkSoftware(int id) async {
+    try {
+      await apiService.checkSoftware(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('检测完成')),
+      );
+      _loadSoftware();
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        context.go('/admin/login');
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('检测失败: ${e.message}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('检测失败: $e')),
+      );
+    }
+  }
+
   Future<void> _checkAll() async {
     try {
       final results = await apiService.checkAll();
@@ -205,6 +230,11 @@ class _DashboardPageState extends State<DashboardPage> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 20),
+                  tooltip: '单独检测',
+                  onPressed: () => _checkSoftware(s.id),
+                ),
                 IconButton(
                   icon: const Icon(Icons.edit, size: 20),
                   onPressed: () async {

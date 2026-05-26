@@ -139,8 +139,14 @@
 // check_type = "api"
 {"url": "https://api.github.com/repos/nginx/nginx/releases/latest", "expression": ".tag_name"}
 
+// check_type = "api" (POST)
+{"url": "https://api.example.com/query", "method": "POST", "body": "{\"query\": \"latest\"}", "expression": ".data.version"}
+
 // check_type = "html_scrape"
 {"url": "https://nginx.org/en/download.html", "selector": "table#latest td:first-child a"}
+
+// check_type = "html_scrape" (POST)
+{"url": "https://example.com/page", "method": "POST", "body": "key=value", "selector": ".version"}
 ```
 
 **version_history 表**

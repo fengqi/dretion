@@ -13,7 +13,7 @@ class GithubChecker implements Checker {
     final url = 'https://api.github.com/repos/$repo/releases/latest';
     final headers = <String, String>{
       'Accept': 'application/vnd.github.v3+json',
-      'User-Agent': 'dretion/1.0',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     };
     if (githubToken != null && githubToken.isNotEmpty) {
       headers['Authorization'] = 'Bearer $githubToken';

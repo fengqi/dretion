@@ -37,15 +37,56 @@ Map<String, String> buildAuthHeaders(Map<String, dynamic> auth) {
   }
 }
 
+Future<http.Response> sendHttpRequest(
+  String method,
+  Uri uri, {
+  Map<String, String>? headers,
+  String? body,
+}) async {
+  switch (method.toUpperCase()) {
+    case 'GET':
+      return http.get(uri, headers: headers);
+    case 'POST':
+      return http.post(uri, headers: headers, body: body);
+    case 'PUT':
+      return http.put(uri, headers: headers, body: body);
+    case 'PATCH':
+      return http.patch(uri, headers: headers, body: body);
+    case 'DELETE':
+      return http.delete(uri, headers: headers);
+    case 'HEAD':
+      return http.head(uri, headers: headers);
+    default:
+      return http.get(uri, headers: headers);
+  }
+}
+
 class ApiChecker implements Checker {
   @override
   Future<String> fetchRawData(String configJson, {String? githubToken}) async {
     final config = jsonDecode(configJson) as Map<String, dynamic>;
     final url = config['url'] as String;
+    final method = (config['method'] as String?) ?? 'GET';
 
     final headers = <String, String>{
-      'User-Agent': 'dretion/1.0',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
     };
+
+    final contentType = config['content_type'] as String?;
+    if (contentType != null && contentType.isNotEmpty) {
+      headers['Content-Type'] = contentType;
+    }
+
+    final customHeaders = config['headers'] as Map<String, dynamic>?;
+    if (customHeaders != null) {
+      for (final entry in customHeaders.entries) {
+        if (entry.value is String) {
+          headers[entry.key] = entry.value as String;
+        }
+      }
+    }
 
     final auth = config['auth'] as Map<String, dynamic>?;
     if (auth != null) {
@@ -55,7 +96,9 @@ class ApiChecker implements Checker {
       headers['Authorization'] = 'Bearer $githubToken';
     }
 
-    final response = await http.get(Uri.parse(url), headers: headers);
+    final body = config['body'] as String?;
+
+    final response = await sendHttpRequest(method, Uri.parse(url), headers: headers, body: body);
     if (response.statusCode != 200) {
       throw Exception('API error: ${response.statusCode} ${response.body}');
     }

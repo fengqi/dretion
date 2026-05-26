@@ -27,20 +27,22 @@ Future<void> main(List<String> args) async {
   final apiRouter = createRouter(db, auth);
 
   final publicDir = '${config.dataDir}/public';
-  final staticHandler = createStaticHandler(
-    Directory(publicDir).existsSync() ? publicDir : '../frontend/build/web',
-    serveFilesOutsidePath: true,
-    defaultDocument: 'index.html',
-  );
+  final cascade = Cascade().add(apiRouter);
 
-  final serverUri = Uri.parse('http://localhost:${config.port}');
-  final spaRouter = Router()
-    ..get('/admin/<path|.*>', _spaFallback(staticHandler, serverUri))
-    ..get('/<path|.*>', _spaFallback(staticHandler, serverUri));
+  if (Directory(publicDir).existsSync()) {
+    final staticHandler = createStaticHandler(
+      publicDir,
+      serveFilesOutsidePath: true,
+      defaultDocument: 'index.html',
+    );
 
-  final cascade = Cascade()
-    .add(apiRouter)
-    .add(spaRouter);
+    final serverUri = Uri.parse('http://localhost:${config.port}');
+    final spaRouter = Router()
+      ..get('/admin/<path|.*>', _spaFallback(staticHandler, serverUri))
+      ..get('/<path|.*>', _spaFallback(staticHandler, serverUri));
+
+    cascade.add(spaRouter);
+  }
 
   final handler = Pipeline()
       .addMiddleware(logRequests())

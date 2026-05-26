@@ -18,8 +18,9 @@ class SoftwareCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -27,6 +28,8 @@ class SoftwareCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       software.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -36,17 +39,19 @@ class SoftwareCard extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.open_in_new, size: 18),
                       onPressed: () => launchUrl(Uri.parse(software.website!)),
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                       padding: EdgeInsets.zero,
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               VersionBadge(software: software),
               if (software.lastCheckedAt != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   '最后检查: ${_formatTimeAgo(software.lastCheckedAt!)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Colors.grey,
                   ),
