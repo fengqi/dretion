@@ -1,0 +1,139 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/fengqi/dretion/dao"
+	"github.com/fengqi/dretion/model"
+)
+
+type CheckService struct{}
+
+type CheckResult struct {
+	SoftwareID     int64  `json:"software_id"`
+	Name           string `json:"name"`
+	Cached         bool   `json:"cached"`
+	LatestVersion  string `json:"latest_version,omitempty"`
+	CurrentVersion string `json:"current_version,omitempty"`
+	Error          string `json:"error,omitempty"`
+}
+
+func NewCheckService() *CheckService {
+	return &CheckService{}
+}
+
+func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software) *CheckResult {
+	result := &CheckResult{
+		SoftwareID: software.ID,
+		Name:       software.Name,
+	}
+
+	settings, _ := dao.GetSettings()
+
+	// 缓存检查：取上次检测时间，在缓存时间内则直接返回
+	if settings != nil && settings.CheckCacheMinutes > 0 && software.LastCheckedAt != nil {
+		lastChecked, err := time.Parse(time.RFC3339, *software.LastCheckedAt)
+		if err == nil && time.Since(lastChecked) < time.Duration(settings.CheckCacheMinutes)*time.Minute {
+			result.Cached = true
+			// 返回最后一条版本历史记录的版本
+			if lastVh, _ := dao.GetLatestVersionHistory(software.ID); lastVh != nil {
+				result.LatestVersion = lastVh.Version
+			}
+			return result
+		}
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	latestVersion, err := fetchLatestVersion(ctx, software.CheckType, software.CheckConfig)
+	if err != nil {
+		result.Error = err.Error()
+		log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
+		return result
+	}
+	result.LatestVersion = latestVersion
+
+	if software.CurrentVersionType != "manual" && software.CurrentVersionConfig != nil && *software.CurrentVersionConfig != "" {
+		cv, cvErr := fetchCurrentVersion(ctx, software.CurrentVersionType, *software.CurrentVersionConfig)
+		if cvErr != nil {
+			log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
+		} else {
+			software.CurrentVersion = &cv
+			if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
+				log.Printf("[检测 %s] 更新当前版本失败: %v", software.Name, err)
+			}
+		}
+	}
+
+	currentStr := ""
+	if software.CurrentVersion != nil {
+		currentStr = *software.CurrentVersion
+	}
+	result.CurrentVersion = currentStr
+
+	// 只有最新版本相对历史记录发生变化时才写入
+	if latestVersion != "" {
+		lastVh, _ := dao.GetLatestVersionHistory(software.ID)
+		if lastVh == nil || lastVh.Version != latestVersion {
+			vh := &model.VersionHistory{
+				SoftwareID: software.ID,
+				Version:    latestVersion,
+				Source:     software.CheckType,
+			}
+			if _, err := dao.CreateVersionHistory(vh); err != nil {
+				log.Printf("[检测 %s] 写入版本历史失败: %v", software.Name, err)
+			}
+		}
+	}
+
+	if err := dao.UpdateSoftwareLatestVersion(software.ID, latestVersion, now); err != nil {
+		log.Printf("[检测 %s] 写入最新版本失败: %v", software.Name, err)
+	}
+	if err := dao.UpdateSoftwareCheckedAt(software.ID, now); err != nil {
+		log.Printf("[检测 %s] 更新检测时间失败: %v", software.Name, err)
+	}
+
+	return result
+}
+
+func (s *CheckService) CheckAll(ctx context.Context) []*CheckResult {
+	list, err := dao.ListEnabledSoftware()
+	if err != nil {
+		log.Printf("查询启用的软件失败: %v", err)
+		return nil
+	}
+
+	results := make([]*CheckResult, 0, len(list))
+	for i := range list {
+		result := s.CheckSingle(ctx, &list[i])
+		results = append(results, result)
+	}
+	return results
+}
+
+func fetchLatestVersion(ctx context.Context, checkType, checkConfig string) (string, error) {
+	switch checkType {
+	case "github_release":
+		return CheckGitHubRelease(ctx, checkConfig)
+	case "api":
+		return CheckAPI(ctx, checkConfig)
+	case "html_scrape":
+		return CheckHTMLScrape(ctx, checkConfig)
+	default:
+		return "", fmt.Errorf("不支持的检测类型: %s", checkType)
+	}
+}
+
+func fetchCurrentVersion(ctx context.Context, currentVersionType, currentVersionConfig string) (string, error) {
+	switch currentVersionType {
+	case "api":
+		return CheckAPI(ctx, currentVersionConfig)
+	case "html_scrape":
+		return CheckHTMLScrape(ctx, currentVersionConfig)
+	default:
+		return "", fmt.Errorf("不支持的当前版本获取方式: %s", currentVersionType)
+	}
+}

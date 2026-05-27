@@ -1,0 +1,137 @@
+import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Card, CardContent } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useToast } from '@/hooks/use-toast'
+import { getSettings, updateSettings } from '@/api/client'
+
+function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <Label className="w-[140px] text-right text-sm shrink-0 pt-2">{label}</Label>
+      <div className="flex-1">{children}</div>
+    </div>
+  )
+}
+
+const intervalOptions = [
+  { value: '60', label: '1 小时' },
+  { value: '180', label: '3 小时' },
+  { value: '360', label: '6 小时' },
+  { value: '720', label: '12 小时' },
+  { value: '1440', label: '24 小时' },
+]
+
+const cacheOptions = [
+  { value: '1', label: '1 分钟' },
+  { value: '5', label: '5 分钟' },
+  { value: '10', label: '10 分钟' },
+  { value: '30', label: '30 分钟' },
+  { value: '60', label: '1 小时' },
+]
+
+export default function SettingsPage() {
+  const [githubToken, setGithubToken] = useState('')
+  const [checkInterval, setCheckInterval] = useState('360')
+  const [checkCache, setCheckCache] = useState('10')
+  const [loading, setLoading] = useState(false)
+  const [initialLoading, setInitialLoading] = useState(true)
+  const { toast } = useToast()
+
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const s = await getSettings()
+        setGithubToken(s.github_token || '')
+        setCheckInterval(String(s.check_interval_minutes || 360))
+        setCheckCache(String(s.check_cache_minutes || 10))
+      } catch (err) {
+        toast({ variant: 'destructive', title: '加载设置失败', description: String(err) })
+      } finally {
+        setInitialLoading(false)
+      }
+    })()
+  }, [])
+
+  const handleSave = async () => {
+    setLoading(true)
+    try {
+      await updateSettings({
+        github_token: githubToken || undefined,
+        check_interval_minutes: Number(checkInterval),
+        check_cache_minutes: Number(checkCache),
+      })
+      toast({ title: '设置已保存' })
+    } catch (err) {
+      toast({ variant: 'destructive', title: '保存失败', description: String(err) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (initialLoading) {
+    return <p className="text-muted-foreground text-sm">加载中...</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-xl font-semibold">基本设置</h1>
+
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          <FormRow label="GitHub Token">
+            <Input
+              type="password"
+              value={githubToken}
+              onChange={(e) => setGithubToken(e.target.value)}
+              placeholder="ghp_xxxxxxxxxxxx"
+            />
+          </FormRow>
+          <FormRow label="自动检测间隔">
+            <Select value={checkInterval} onValueChange={setCheckInterval}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {intervalOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormRow>
+          <FormRow label="检测缓存时间">
+            <Select value={checkCache} onValueChange={setCheckCache}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cacheOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-muted-foreground ml-3">
+              距离上次检查未超过该时间则跳过
+            </span>
+          </FormRow>
+        </CardContent>
+      </Card>
+
+      <Separator />
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={loading}>
+          {loading ? '保存中...' : '保存'}
+        </Button>
+      </div>
+    </div>
+  )
+}

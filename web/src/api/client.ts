@@ -1,0 +1,198 @@
+const BASE_URL = '/api'
+
+interface ApiResponse<T> {
+  ok: boolean
+  data: T
+  error?: { code: string; message: string }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = localStorage.getItem('dretion_token')
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+
+  const resp = await fetch(`${BASE_URL}${path}`, { ...options, headers })
+
+  if (resp.status === 401) {
+    localStorage.removeItem('dretion_token')
+    window.location.href = '/login'
+    throw new Error('Unauthorized')
+  }
+
+  const json: ApiResponse<T> = await resp.json()
+  if (!json.ok) {
+    throw new Error(json.error?.message || 'Request failed')
+  }
+
+  return json.data
+}
+
+function tryParseJSON(v: unknown): Record<string, unknown> {
+  if (typeof v === 'string') {
+    try { return JSON.parse(v) as Record<string, unknown> } catch { return {} }
+  }
+  if (v && typeof v === 'object') return v as Record<string, unknown>
+  return {}
+}
+
+export interface Software {
+  id: number
+  name: string
+  website: string
+  check_type: string
+  check_config: Record<string, unknown>
+  current_version: string
+  current_version_type: string
+  current_version_config: Record<string, unknown> | null
+  latest_version: string
+  last_checked_at: string
+  latest_found_at: string
+  notify_channels: string[]
+  enabled: number
+  created_at: string
+  updated_at: string
+}
+
+export interface SoftwareInput {
+  name: string
+  website?: string
+  check_type: string
+  check_config: Record<string, unknown>
+  current_version?: string
+  current_version_type: string
+  current_version_config?: Record<string, unknown> | null
+}
+
+interface SoftwareRaw {
+  check_config: unknown
+  current_version_config: unknown
+  [key: string]: unknown
+}
+
+function normalizeSoftware(raw: SoftwareRaw): Software {
+  return {
+    ...raw,
+    check_config: tryParseJSON(raw.check_config),
+    current_version_config: raw.current_version_config ? tryParseJSON(raw.current_version_config) : null,
+  } as unknown as Software
+}
+
+function toSoftwareBody(data: SoftwareInput) {
+  return {
+    ...data,
+    check_config: JSON.stringify(data.check_config),
+    current_version_config: data.current_version_config ? JSON.stringify(data.current_version_config) : undefined,
+  }
+}
+
+export interface Settings {
+  github_token: string
+  check_interval_minutes: number
+  check_cache_minutes: number
+  notify_config: {
+    ntfy?: { server: string; topic: string }
+    gotify?: { server: string; token: string }
+    email?: {
+      smtp_host: string
+      smtp_port: number
+      username: string
+      password: string
+      from: string
+      to: string
+    }
+  }
+}
+
+export function login(password: string): Promise<{ token: string }> {
+  return request('/login', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  })
+}
+
+export function listSoftware(filter?: string): Promise<Software[]> {
+  const query = filter ? `?filter=${filter}` : ''
+  return request<SoftwareRaw[]>(`/software${query}`).then((list) =>
+    list.map(normalizeSoftware)
+  )
+}
+
+export function getSoftware(id: number): Promise<Software> {
+  return request<SoftwareRaw>(`/software/${id}`).then(normalizeSoftware)
+}
+
+export interface VersionHistoryEntry {
+  id: number
+  software_id: number
+  version: string
+  detected_at: string
+  source: string
+}
+
+export function getVersionHistory(id: number): Promise<VersionHistoryEntry[]> {
+  return request(`/software/${id}/history`)
+}
+
+export function createSoftware(data: SoftwareInput): Promise<Software> {
+  return request('/software', {
+    method: 'POST',
+    body: JSON.stringify(toSoftwareBody(data)),
+  })
+}
+
+export function updateSoftware(id: number, data: SoftwareInput): Promise<Software> {
+  return request(`/software/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(toSoftwareBody(data)),
+  })
+}
+
+export function deleteSoftware(id: number): Promise<void> {
+  return request(`/software/${id}`, { method: 'DELETE' })
+}
+
+export interface CheckResult {
+  software_id: number
+  name: string
+  cached: boolean
+  latest_version?: string
+  current_version?: string
+  error?: string
+}
+
+export function checkSoftware(id: number): Promise<CheckResult> {
+  return request<CheckResult>(`/check/${id}`, { method: 'POST' })
+}
+
+export function checkAll(): Promise<CheckResult[]> {
+  return request<CheckResult[]>('/check-all', { method: 'POST' })
+}
+
+interface SettingsRaw {
+  github_token: string
+  check_interval_minutes: number
+  check_cache_minutes: number
+  notify_config: unknown
+}
+
+export function getSettings(): Promise<Settings> {
+  return request<SettingsRaw>('/settings').then((raw) => ({
+    ...raw,
+    notify_config: tryParseJSON(raw.notify_config) as Settings['notify_config'],
+  }))
+}
+
+export function updateSettings(data: Partial<Settings>): Promise<Settings> {
+  return request('/settings', {
+    method: 'PUT',
+    body: JSON.stringify({
+      ...data,
+      notify_config: data.notify_config ? JSON.stringify(data.notify_config) : undefined,
+    }),
+  })
+}

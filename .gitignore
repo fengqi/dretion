@@ -1,44 +1,12 @@
-# Dart
-.dart_tool/
-.packages
-build/
-*.log
-
-# Flutter
-**/ios/Flutter/
-**/ios/Pods/
-**/ios/.symlinks/
-**/ios/Flutter/Flutter.framework
-**/ios/Flutter/Flutter.podspec
-**/macos/Flutter/
-**/macos/Pods/
-
-# Android
-**/android/.gradle/
-**/android/app/build/
-**/android/local.properties
-**/android/key.properties
-
-# Node / Docusaurus
-docs/website/node_modules/
-docs/website/.docusaurus/
-docs/website/build/
-
-# Env
-.env
+# Build
+server/dretion-server
+web/dist/
+web/node_modules/
 
 # IDE
 .idea/
 .vscode/
 *.swp
-*.swo
 
 # OS
 .DS_Store
-Thumbs.db
-
-# Build artifacts
-*.apk
-*.aab
-*.ipa
-*.app
