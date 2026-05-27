@@ -1,5 +1,6 @@
 # Build
 server/dretion-server
+server/public/
 web/dist/
 web/node_modules/
 

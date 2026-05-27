@@ -2,7 +2,6 @@ package router
 
 import (
 	"net/http"
-	"path/filepath"
 
 	"github.com/fengqi/dretion/config"
 	"github.com/fengqi/dretion/controller"
@@ -11,7 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func New(cfg *config.Config) http.Handler {
+func New(cfg *config.Config, staticHandler http.Handler) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.CORS)
@@ -22,8 +21,6 @@ func New(cfg *config.Config) http.Handler {
 	softwareCtrl := &controller.SoftwareController{}
 	checkCtrl := &controller.CheckController{CheckSvc: checkSvc}
 	settingsCtrl := &controller.SettingsController{}
-
-	publicDir := filepath.Join(cfg.DataDir, "public")
 
 	// 无需认证的路由
 	r.Group(func(r chi.Router) {
@@ -48,9 +45,10 @@ func New(cfg *config.Config) http.Handler {
 		r.Put("/api/settings", settingsCtrl.Update)
 	})
 
-	// 静态文件
-	fileServer := http.FileServer(http.Dir(publicDir))
-	r.Handle("/*", fileServer)
+	// 静态文件（有前端构建产物时注册，否则为纯 API 模式）
+	if staticHandler != nil {
+		r.Handle("/*", staticHandler)
+	}
 
 	return r
 }

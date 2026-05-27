@@ -30,7 +30,7 @@ func main() {
 		checkSvc.CheckAll(context.Background())
 	}()
 
-	r := router.New(cfg)
+	r := router.New(cfg, webHandler())
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
