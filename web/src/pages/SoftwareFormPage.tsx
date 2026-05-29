@@ -496,11 +496,14 @@ export default function SoftwareFormPage() {
     return `${cmd} ${redir}`.trim()
   }
 
-  const installOneLiner = () => `curl -fsSL "${agentEndpoint}/api/software/${id}/install.sh" | sh`
+  const installCommands = () => ({
+    curl: `curl -fsSL "${agentEndpoint}/api/software/${id}/install.sh" | sh`,
+    wget: `wget -qO- "${agentEndpoint}/api/software/${id}/install.sh" | sh`,
+  })
 
-  const copyInstallScript = async () => {
+  const copyInstallScript = async (cmd: string) => {
     try {
-      await navigator.clipboard.writeText(installOneLiner())
+      await navigator.clipboard.writeText(cmd)
       toast({ title: '安装命令已复制' })
     } catch {
       toast({ variant: 'destructive', title: '复制失败' })
@@ -917,19 +920,24 @@ export default function SoftwareFormPage() {
               </div>
 
               {/* 安装命令 */}
-              {isEdit && id && agentEndpoint && (
-                <div className="border rounded-md p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-medium text-muted-foreground">安装命令</p>
-                    <Button type="button" variant="outline" size="sm" onClick={copyInstallScript}>
-                      复制
-                    </Button>
+              {isEdit && id && agentEndpoint && (() => {
+                const cmds = installCommands()
+                return (
+                  <div className="border rounded-md p-4 space-y-3">
+                    <p className="text-sm font-medium text-muted-foreground">安装命令（任选其一）</p>
+                    {(['curl', 'wget'] as const).map(tool => (
+                      <div key={tool} className="flex items-center gap-2">
+                        <code className="text-sm bg-muted p-3 rounded flex-1 overflow-x-auto whitespace-nowrap">
+                          {cmds[tool]}
+                        </code>
+                        <Button type="button" variant="outline" size="sm" onClick={() => copyInstallScript(cmds[tool])}>
+                          复制
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                  <code className="text-sm bg-muted p-3 rounded block overflow-x-auto whitespace-nowrap">
-                    {installOneLiner()}
-                  </code>
-                </div>
-              )}
+                )
+              })()}
               {isEdit && !agentEndpoint && (
                 <p className="text-xs text-muted-foreground">请先在「设置」中配置 Agent 上报地址</p>
               )}
