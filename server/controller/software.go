@@ -63,7 +63,77 @@ CMD=$(echo "$CFG" | grep -o '"command":"[^"]*"' | cut -d'"' -f4)
 SRC=$(echo "$CFG" | grep -o '"output_source":"[^"]*"' | cut -d'"' -f4)
 [ -z "$CMD" ] && { echo "dretion: invalid config"; exit 1; }
 
-# 3. Execute command
+# 3. Ensure schedule matches frequency
+FREQ=$(echo "$CFG" | grep -o '"report_frequency":"[^"]*"' | cut -d'"' -f4)
+[ -z "$FREQ" ] && FREQ="daily"
+
+case "$FREQ" in
+  weekly)  SCHED_DIR="weekly";  SCHED_CAL="weekly";  SCHED_CRON="0 6 * * 0"   ;;
+  monthly) SCHED_DIR="monthly"; SCHED_CAL="monthly"; SCHED_CRON="0 6 1 * *"  ;;
+  *)       SCHED_DIR="daily";   SCHED_CAL="daily";   SCHED_CRON="0 6 * * *"  ;;
+esac
+
+detect_os() {
+  if [ -f /etc/os-release ]; then
+    . /etc/os-release; echo "$ID"
+  elif [ -f /etc/redhat-release ]; then
+    echo "centos"
+  else
+    echo "unknown"
+  fi
+}
+OS=$(detect_os)
+IS_ROOT() { [ "$(id -u)" -eq 0 ]; }
+SUDO() { if IS_ROOT; then "$@"; else sudo "$@"; fi; }
+
+case "$OS" in
+  alpine)
+    FOUND=""
+    for d in daily weekly monthly; do
+      if [ -f "/etc/periodic/$d/dretion-$SOFTWARE_ID" ]; then
+        FOUND="$d"; break
+      fi
+    done
+    if [ "$FOUND" != "$SCHED_DIR" ]; then
+      SUDO cp "$0" "/etc/periodic/$SCHED_DIR/dretion-$SOFTWARE_ID"
+      [ -n "$FOUND" ] && SUDO rm -f "/etc/periodic/$FOUND/dretion-$SOFTWARE_ID"
+      echo "dretion: schedule updated to $FREQ (alpine)"
+    fi
+    ;;
+  ubuntu|debian)
+    if command -v systemctl >/dev/null 2>&1; then
+      CUR=$(SUDO systemctl show "dretion-$SOFTWARE_ID.timer" -p OnCalendar 2>/dev/null | cut -d= -f2)
+      if [ "$CUR" != "$SCHED_CAL" ]; then
+        SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.timer" > /dev/null << TIMEREOF
+[Unit]
+Description=dretion agent timer - $SOFTWARE_NAME
+[Timer]
+OnCalendar=$SCHED_CAL
+Persistent=true
+[Install]
+WantedBy=timers.target
+TIMEREOF
+        SUDO systemctl daemon-reload
+        SUDO systemctl enable --now "dretion-$SOFTWARE_ID.timer"
+        echo "dretion: schedule updated to $FREQ (systemd)"
+      fi
+    fi
+    ;;
+  centos|rhel|fedora|arch|*)
+    CRONLINE=$(crontab -l 2>/dev/null | grep -F "$0" | head -1)
+    NEED_UPDATE=true
+    if [ -n "$CRONLINE" ]; then
+      CUR_EXPR=$(echo "$CRONLINE" | awk '{print $1,$2,$3,$4,$5}')
+      [ "$CUR_EXPR" = "$SCHED_CRON" ] && NEED_UPDATE=false
+    fi
+    if $NEED_UPDATE; then
+      (crontab -l 2>/dev/null | grep -v -F "$0"; echo "$SCHED_CRON $0") | crontab -
+      echo "dretion: schedule updated to $FREQ (crontab)"
+    fi
+    ;;
+esac
+
+# 4. Execute command
 case "$SRC" in
   stdout) RAWO=$($CMD 2>/dev/null) ;;
   stderr) RAWO=$($CMD 2>&1 >/dev/null) ;;
@@ -71,7 +141,7 @@ case "$SRC" in
 esac
 [ -z "$RAWO" ] && { echo "dretion: command output empty"; exit 1; }
 
-# 4. Report raw_output
+# 5. Report raw_output
 BODY=$(printf '{"raw_output":"%%s"}' "$(printf '%%s' "$RAWO" | sed 's/\\/\\\\/g; s/"/\\"/g')")
 _dl_post "$BODY" "$ENDPOINT/api/software/$SOFTWARE_ID/report"
 echo "dretion: $SOFTWARE_NAME reported"
@@ -397,9 +467,16 @@ func (c *SoftwareController) AgentScript(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	settings, _ := dao.GetSettings()
+	freq := "daily"
+	if settings != nil && settings.AgentReportFrequency != "" {
+		freq = settings.AgentReportFrequency
+	}
+
 	writeJSON(w, http.StatusOK, map[string]string{
-		"command":       cfg.Command,
-		"output_source": cfg.OutputSource,
+		"command":          cfg.Command,
+		"output_source":    cfg.OutputSource,
+		"report_frequency": freq,
 	})
 }
 
@@ -452,6 +529,7 @@ TOKEN="%s"
 ENDPOINT="%s"
 SOFTWARE_ID=%s
 SOFTWARE_NAME="%s"
+FREQUENCY="%s"
 
 # download helper - use curl or wget
 if command -v curl >/dev/null 2>&1; then
@@ -477,6 +555,12 @@ detect_os() {
 }
 OS=$(detect_os)
 
+case "$FREQUENCY" in
+  weekly)  PERIODIC_DIR="weekly";  SYSTEMD_CAL="weekly";  CRON_EXPR="0 6 * * 0"   ;;
+  monthly) PERIODIC_DIR="monthly"; SYSTEMD_CAL="monthly"; CRON_EXPR="0 6 1 * *"  ;;
+  *)       PERIODIC_DIR="daily";   SYSTEMD_CAL="daily";   CRON_EXPR="0 6 * * *"  ;;
+esac
+
 AGENT_FILE="$HOME/.local/bin/dretion.sh"
 mkdir -p "$HOME/.local/bin"
 
@@ -485,8 +569,8 @@ chmod +x "$AGENT_FILE"
 
 case "$OS" in
   alpine)
-    SUDO cp "$AGENT_FILE" "/etc/periodic/daily/dretion-$SOFTWARE_ID"
-    echo "alpine: /etc/periodic/daily/ installed"
+    SUDO cp "$AGENT_FILE" "/etc/periodic/$PERIODIC_DIR/dretion-$SOFTWARE_ID"
+    echo "alpine: /etc/periodic/$PERIODIC_DIR/ installed"
     ;;
   ubuntu|debian)
     SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.service" > /dev/null << UNITEOF
@@ -501,7 +585,7 @@ UNITEOF
 [Unit]
 Description=dretion agent timer - $SOFTWARE_NAME
 [Timer]
-OnCalendar=daily
+OnCalendar=$SYSTEMD_CAL
 Persistent=true
 [Install]
 WantedBy=timers.target
@@ -511,7 +595,7 @@ TIMEREOF
     echo "systemd timer installed"
     ;;
   centos|rhel|fedora|arch|*)
-    (crontab -l 2>/dev/null | grep -v "$AGENT_FILE"; echo "0 6 * * * $AGENT_FILE") | crontab -
+    (crontab -l 2>/dev/null | grep -v "$AGENT_FILE"; echo "$CRON_EXPR $AGENT_FILE") | crontab -
     echo "crontab added"
     ;;
 esac
@@ -549,8 +633,13 @@ func (c *SoftwareController) InstallScript(w http.ResponseWriter, r *http.Reques
 		endpoint = fmt.Sprintf("%s://%s", requestScheme(r), r.Host)
 	}
 
+	freq := "daily"
+	if settings != nil && settings.AgentReportFrequency != "" {
+		freq = settings.AgentReportFrequency
+	}
+
 	script := fmt.Sprintf(installShellTemplate,
-		c.AdminToken, endpoint, fmt.Sprintf("%d", id), software.Name,
+		c.AdminToken, endpoint, fmt.Sprintf("%d", id), software.Name, freq,
 	)
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

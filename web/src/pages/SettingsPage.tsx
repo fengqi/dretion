@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [checkInterval, setCheckInterval] = useState('360')
   const [checkCache, setCheckCache] = useState('10')
   const [agentEndpoint, setAgentEndpoint] = useState('')
+  const [agentReportFrequency, setAgentReportFrequency] = useState('weekly')
   const [loading, setLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const { toast } = useToast()
@@ -56,6 +57,7 @@ export default function SettingsPage() {
         setCheckInterval(String(s.check_interval_minutes || 360))
         setCheckCache(String(s.check_cache_minutes || 10))
         setAgentEndpoint(s.agent_endpoint || '')
+        setAgentReportFrequency(s.agent_report_frequency || 'weekly')
       } catch (err) {
         toast({ variant: 'destructive', title: '加载设置失败', description: String(err) })
       } finally {
@@ -72,6 +74,7 @@ export default function SettingsPage() {
         check_interval_minutes: Number(checkInterval),
         check_cache_minutes: Number(checkCache),
         agent_endpoint: agentEndpoint || undefined,
+        agent_report_frequency: agentReportFrequency,
       })
       toast({ title: '设置已保存' })
     } catch (err) {
@@ -85,7 +88,13 @@ export default function SettingsPage() {
     return <p className="text-muted-foreground text-sm">加载中...</p>
   }
 
-  return (
+  const frequencyOptions = [
+  { value: 'daily', label: '每天' },
+  { value: 'weekly', label: '每周' },
+  { value: 'monthly', label: '每月' },
+]
+
+return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold">基本设置</h1>
 
@@ -132,6 +141,18 @@ export default function SettingsPage() {
               onChange={(e) => setAgentEndpoint(e.target.value)}
               placeholder="https://dretion.example.com"
             />
+          </FormRow>
+          <FormRow label="Agent 上报频率">
+            <Select value={agentReportFrequency} onValueChange={setAgentReportFrequency}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {frequencyOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </FormRow>
         </CardContent>
       </Card>

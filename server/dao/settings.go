@@ -42,6 +42,8 @@ func GetSettings() (*model.Settings, error) {
 			s.NotifyConfig = value
 		case "agent_endpoint":
 			s.AgentEndpoint = value
+		case "agent_report_frequency":
+			s.AgentReportFrequency = value
 		}
 	}
 
@@ -68,6 +70,7 @@ func UpdateSettings(s *model.Settings) error {
 	upsert("check_cache_minutes", strconv.Itoa(s.CheckCacheMinutes))
 	upsert("notify_config", s.NotifyConfig)
 	upsert("agent_endpoint", s.AgentEndpoint)
+	upsert("agent_report_frequency", s.AgentReportFrequency)
 
 	return tx.Commit()
 }

@@ -107,6 +107,7 @@ export interface Settings {
     }
   }
   agent_endpoint: string
+  agent_report_frequency: string
 }
 
 export function login(password: string): Promise<{ token: string }> {
@@ -180,6 +181,7 @@ interface SettingsRaw {
   check_cache_minutes: number
   notify_config: unknown
   agent_endpoint: string
+  agent_report_frequency: string
 }
 
 export function getSettings(): Promise<Settings> {
