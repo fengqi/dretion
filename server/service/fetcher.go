@@ -18,7 +18,22 @@ type AuthConfig struct {
 	Value    string `json:"value,omitempty"`
 }
 
-func fetchHTTP(ctx context.Context, url, method, body string, auth *AuthConfig, extraHeaders map[string]string) ([]byte, error) {
+type ctxKey string
+
+const (
+	ctxKeyUA     ctxKey = "user_agent"
+	ctxKeyAccept ctxKey = "accept"
+	ctxKeyLang   ctxKey = "accept_language"
+)
+
+func ContextWithBrowserHeaders(ctx context.Context, header http.Header) context.Context {
+	ctx = context.WithValue(ctx, ctxKeyUA, header.Get("User-Agent"))
+	ctx = context.WithValue(ctx, ctxKeyAccept, header.Get("Accept"))
+	ctx = context.WithValue(ctx, ctxKeyLang, header.Get("Accept-Language"))
+	return ctx
+}
+
+func FetchHTTP(ctx context.Context, url, method, body string, auth *AuthConfig, extraHeaders map[string]string) ([]byte, error) {
 	if method == "" {
 		method = "GET"
 	}
@@ -33,7 +48,28 @@ func fetchHTTP(ctx context.Context, url, method, body string, auth *AuthConfig, 
 		return nil, fmt.Errorf("创建请求失败: %w", err)
 	}
 
+	// 基础默认值，被以下依次覆盖：实时浏览器头 > extraHeaders > auth
 	req.Header.Set("User-Agent", "dretion/1.0")
+	req.Header.Set("Accept", "*/*")
+
+	// 从前端请求透传实时浏览器头（仅透传，不写死）
+	for _, kv := range []struct {
+		key ctxKey
+		hd  string
+	}{
+		{ctxKeyUA, "User-Agent"},
+		{ctxKeyAccept, "Accept"},
+		{ctxKeyLang, "Accept-Language"},
+	} {
+		if v, ok := ctx.Value(kv.key).(string); ok && v != "" {
+			req.Header.Set(kv.hd, v)
+		}
+	}
+
+	// extraHeaders 优先级高于浏览器头（如 GitHub API 需固定 Accept）
+	for k, v := range extraHeaders {
+		req.Header.Set(k, v)
+	}
 
 	if auth != nil {
 		switch auth.Type {
@@ -46,10 +82,6 @@ func fetchHTTP(ctx context.Context, url, method, body string, auth *AuthConfig, 
 				req.Header.Set(auth.Key, auth.Value)
 			}
 		}
-	}
-
-	for k, v := range extraHeaders {
-		req.Header.Set(k, v)
 	}
 
 	if body != "" && req.Header.Get("Content-Type") == "" {

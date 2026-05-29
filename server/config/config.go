@@ -1,22 +1,28 @@
 package config
 
-import "os"
+import (
+	"log"
+	"os"
+)
 
 type Config struct {
-	Port          string
-	AdminPassword string
-	AdminToken    string
-	DataDir       string
-	DatabaseURL   string
+	Port        string
+	AdminToken  string
+	DataDir     string
+	DatabaseURL string
 }
 
 func Load() *Config {
+	adminToken := os.Getenv("DRETION_ADMIN_TOKEN")
+	if adminToken == "" {
+		log.Fatal("DRETION_ADMIN_TOKEN 未设置")
+	}
+
 	return &Config{
-		Port:          getEnv("DRETION_PORT", "8080"),
-		AdminPassword: os.Getenv("DRETION_ADMIN_PASSWORD"),
-		AdminToken:    os.Getenv("DRETION_ADMIN_TOKEN"),
-		DataDir:       getEnv("DRETION_DATA_DIR", "."),
-		DatabaseURL:   getEnv("DRETION_DATABASE_URL", "sqlite:dretion.db"),
+		Port:        getEnv("DRETION_PORT", "8080"),
+		AdminToken:  adminToken,
+		DataDir:     getEnv("DRETION_DATA_DIR", "."),
+		DatabaseURL: getEnv("DRETION_DATABASE_URL", "sqlite:dretion.db"),
 	}
 }
 

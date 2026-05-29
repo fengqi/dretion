@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"crypto/sha1"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,10 +10,87 @@ import (
 
 	"github.com/fengqi/dretion/dao"
 	"github.com/fengqi/dretion/model"
+	"github.com/fengqi/dretion/service"
 	"github.com/go-chi/chi/v5"
 )
 
-type SoftwareController struct{}
+// agentShellTemplate 是 agent 脚本模板，嵌入时替换占位符
+const agentShellTemplate = `#!/bin/sh
+# dretion agent - DO NOT EDIT
+set -e
+
+SOFTWARE_ID=%s
+SOFTWARE_NAME="%s"
+TOKEN="%s"
+ENDPOINT="%s"
+
+# 1. Self-update
+TMPF=$(mktemp) || TMPF=/tmp/dretion.sh
+TMPF_H=$(mktemp) || TMPF_H=/tmp/dretion_headers
+trap 'rm -f $TMPF $TMPF_H' EXIT
+curl -fsSL -D "$TMPF_H" -o "$TMPF" \
+  -H "Authorization: Bearer $TOKEN" \
+  "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
+EXPECTED=$(grep -i X-Checksum-Sha1 "$TMPF_H" 2>/dev/null | tr -d '\r' | awk '{print $2}')
+ACTUAL=$(sha1sum "$TMPF" 2>/dev/null | awk '{print $1}')
+rm -f "$TMPF_H"
+if [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] && [ -s "$TMPF" ]; then
+  cp "$TMPF" "$0"
+  chmod +x "$0"
+  exec "$0" "$@"
+fi
+
+# 2. Fetch command config
+CFG=$(curl -fsSL -H "Authorization: Bearer $TOKEN" \
+  "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
+CMD=$(echo "$CFG" | grep -o '"command":"[^"]*"' | cut -d'"' -f4)
+SRC=$(echo "$CFG" | grep -o '"output_source":"[^"]*"' | cut -d'"' -f4)
+[ -z "$CMD" ] && { echo "dretion: invalid config"; exit 1; }
+
+# 3. Execute command
+case "$SRC" in
+  stdout) RAWO=$($CMD 2>/dev/null) ;;
+  stderr) RAWO=$($CMD 2>&1 >/dev/null) ;;
+  *)      RAWO=$($CMD 2>&1) ;;
+esac
+[ -z "$RAWO" ] && { echo "dretion: command output empty"; exit 1; }
+
+# 4. Report raw_output
+BODY=$(printf '{"raw_output":"%%s"}' "$(printf '%%s' "$RAWO" | sed 's/\\/\\\\/g; s/"/\\"/g')")
+curl -fsSL -X POST "$ENDPOINT/api/software/$SOFTWARE_ID/report" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "$BODY" >/dev/null 2>&1
+echo "dretion: $SOFTWARE_NAME reported"
+`
+
+// agentFullConfig 是 current_version_config 的完整结构
+type agentFullConfig struct {
+	Command      string `json:"command"`
+	OutputSource string `json:"output_source"`
+	ExtractMode  string `json:"extract_mode"`
+	ExtractRegex string `json:"extract_regex"`
+	ExtractPipe  string `json:"extract_pipe"`
+}
+
+
+// reportVersionRequest 是 report 接口的请求体
+type reportVersionRequest struct {
+	Version   *string `json:"version"`
+	RawOutput *string `json:"raw_output"`
+}
+
+// extractTestRequest 是 extract-test 和 agent-script/test 的通用请求体
+type extractTestRequest struct {
+	RawOutput    string `json:"raw_output"`
+	ExtractMode  string `json:"extract_mode"`
+	ExtractRegex string `json:"extract_regex"`
+	ExtractPipe  string `json:"extract_pipe"`
+}
+
+type SoftwareController struct {
+	AdminToken string
+}
 
 func (c *SoftwareController) List(w http.ResponseWriter, r *http.Request) {
 	filter := r.URL.Query().Get("filter")
@@ -187,3 +265,278 @@ func (c *SoftwareController) Delete(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]string{"id": fmt.Sprintf("%d", id)})
 }
+
+func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
+		return
+	}
+
+	var req reportVersionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
+		return
+	}
+
+	version := ""
+	if req.Version != nil && *req.Version != "" {
+		version = *req.Version
+	} else if req.RawOutput != nil && *req.RawOutput != "" {
+		software, err := dao.GetSoftwareByID(id)
+		if err != nil || software == nil {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
+			return
+		}
+
+		version = strings.TrimSpace(*req.RawOutput)
+		if software.CurrentVersionConfig != nil && *software.CurrentVersionConfig != "" {
+			var cfg service.ExtractConfig
+			if err := json.Unmarshal([]byte(*software.CurrentVersionConfig), &cfg); err == nil {
+				if v, err := service.ExtractVersion(*req.RawOutput, cfg); err == nil {
+					version = v
+				}
+			}
+		}
+	} else {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "缺少 version 或 raw_output")
+		return
+	}
+
+	if err := dao.UpdateSoftwareCurrentVersion(id, version); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+
+	lastVh, _ := dao.GetLatestVersionHistory(id)
+	if lastVh == nil || lastVh.Version != version {
+		dao.CreateVersionHistory(&model.VersionHistory{
+			SoftwareID: id,
+			Version:    version,
+			Source:     "agent",
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"version": version})
+}
+
+func (c *SoftwareController) AgentShell(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
+		return
+	}
+
+	software, err := dao.GetSoftwareByID(id)
+	if err != nil || software == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
+		return
+	}
+
+	settings, err := dao.GetSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+
+	endpoint := settings.AgentEndpoint
+	if endpoint == "" {
+		endpoint = r.Header.Get("Origin")
+	}
+
+	script := fmt.Sprintf(agentShellTemplate,
+		fmt.Sprintf("%d", software.ID),
+		software.Name,
+		c.AdminToken,
+		endpoint,
+	)
+
+	checksum := fmt.Sprintf("%x", sha1.Sum([]byte(script)))
+	w.Header().Set("X-Checksum-Sha1", checksum)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(script))
+}
+
+func (c *SoftwareController) AgentScript(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
+		return
+	}
+
+	software, err := dao.GetSoftwareByID(id)
+	if err != nil || software == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
+		return
+	}
+
+	if software.CurrentVersionConfig == nil || *software.CurrentVersionConfig == "" {
+		writeError(w, http.StatusBadRequest, "NOT_AGENT", "该软件未配置为自动上报模式")
+		return
+	}
+
+	var cfg agentFullConfig
+	if err := json.Unmarshal([]byte(*software.CurrentVersionConfig), &cfg); err != nil {
+		writeError(w, http.StatusInternalServerError, "INVALID_CONFIG", "配置格式错误")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"command":       cfg.Command,
+		"output_source": cfg.OutputSource,
+	})
+}
+
+func (c *SoftwareController) ExtractTest(w http.ResponseWriter, r *http.Request) {
+	var req extractTestRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
+		return
+	}
+
+	result, err := service.ExtractVersion(req.RawOutput, service.ExtractConfig{
+		Mode:  req.ExtractMode,
+		Regex: req.ExtractRegex,
+		Pipe:  req.ExtractPipe,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"result": result})
+}
+
+func (c *SoftwareController) AgentScriptTest(w http.ResponseWriter, r *http.Request) {
+	var req extractTestRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
+		return
+	}
+
+	result, err := service.ExtractVersion(req.RawOutput, service.ExtractConfig{
+		Mode:  req.ExtractMode,
+		Regex: req.ExtractRegex,
+		Pipe:  req.ExtractPipe,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"result": result})
+}
+
+// installShellTemplate 是安装脚本模板
+const installShellTemplate = `#!/bin/sh
+# dretion agent install script
+set -e
+
+TOKEN="%s"
+ENDPOINT="%s"
+SOFTWARE_ID=%s
+SOFTWARE_NAME="%s"
+
+IS_ROOT() { [ "$(id -u)" -eq 0 ]; }
+SUDO() { if IS_ROOT; then "$@"; else sudo "$@"; fi; }
+
+detect_os() {
+  if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    echo "$ID"
+  elif [ -f /etc/redhat-release ]; then
+    echo "centos"
+  else
+    echo "unknown"
+  fi
+}
+OS=$(detect_os)
+
+AGENT_FILE="$HOME/.local/bin/dretion.sh"
+mkdir -p "$HOME/.local/bin"
+
+curl -fsSL -o "$AGENT_FILE" \
+  -H "Authorization: Bearer $TOKEN" \
+  "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
+chmod +x "$AGENT_FILE"
+
+case "$OS" in
+  alpine)
+    SUDO cp "$AGENT_FILE" "/etc/periodic/daily/dretion-$SOFTWARE_ID"
+    echo "alpine: /etc/periodic/daily/ installed"
+    ;;
+  ubuntu|debian)
+    SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.service" > /dev/null << UNITEOF
+[Unit]
+Description=dretion agent - $SOFTWARE_NAME
+[Service]
+Type=oneshot
+ExecStart=$AGENT_FILE
+User=$(whoami)
+UNITEOF
+    SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.timer" > /dev/null << TIMEREOF
+[Unit]
+Description=dretion agent timer - $SOFTWARE_NAME
+[Timer]
+OnCalendar=daily
+Persistent=true
+[Install]
+WantedBy=timers.target
+TIMEREOF
+    SUDO systemctl daemon-reload
+    SUDO systemctl enable --now "dretion-$SOFTWARE_ID.timer"
+    echo "systemd timer installed"
+    ;;
+  centos|rhel|fedora|arch|*)
+    (crontab -l 2>/dev/null | grep -v "$AGENT_FILE"; echo "0 6 * * * $AGENT_FILE") | crontab -
+    echo "crontab added"
+    ;;
+esac
+echo "dretion agent installed: $SOFTWARE_NAME ($OS)"
+`
+
+func requestScheme(r *http.Request) string {
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
+		return proto
+	}
+	if r.TLS != nil {
+		return "https"
+	}
+	return "http"
+}
+
+func (c *SoftwareController) InstallScript(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
+		return
+	}
+
+	software, err := dao.GetSoftwareByID(id)
+	if err != nil || software == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
+		return
+	}
+
+	settings, _ := dao.GetSettings()
+
+	endpoint := settings.AgentEndpoint
+	if endpoint == "" {
+		endpoint = fmt.Sprintf("%s://%s", requestScheme(r), r.Host)
+	}
+
+	script := fmt.Sprintf(installShellTemplate,
+		c.AdminToken, endpoint, fmt.Sprintf("%d", id), software.Name,
+	)
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(script))
+}
+
+

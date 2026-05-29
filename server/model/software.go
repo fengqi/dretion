@@ -31,4 +31,5 @@ type Settings struct {
 	CheckIntervalMinutes int     `json:"check_interval_minutes"`
 	CheckCacheMinutes    int     `json:"check_cache_minutes"`
 	NotifyConfig         string  `json:"notify_config"`
+	AgentEndpoint        string  `json:"agent_endpoint"`
 }

@@ -95,4 +95,5 @@ func migrate() {
 
 	// 兼容旧数据库：忽略列已存在的错误
 	db.Exec(`ALTER TABLE settings ADD COLUMN check_cache_minutes INTEGER NOT NULL DEFAULT 10`)
+	db.Exec(`ALTER TABLE settings ADD COLUMN agent_endpoint TEXT NOT NULL DEFAULT ''`)
 }

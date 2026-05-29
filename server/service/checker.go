@@ -34,7 +34,7 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 		headers["Authorization"] = "Bearer " + *settings.GitHubToken
 	}
 
-	respBody, err := fetchHTTP(ctx, url, "GET", "", nil, headers)
+	respBody, err := FetchHTTP(ctx, url, "GET", "", nil, headers)
 	if err != nil {
 		return "", fmt.Errorf("GitHub API 请求失败: %w", err)
 	}
@@ -54,19 +54,30 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 
 func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 	var cfg struct {
-		URL        string      `json:"url"`
-		Method     string      `json:"method"`
-		Expression string      `json:"expression"`
-		Body       string      `json:"body"`
-		Auth       *AuthConfig `json:"auth"`
+		URL          string      `json:"url"`
+		Method       string      `json:"method"`
+		Expression   string      `json:"expression"`
+		Body         string      `json:"body"`
+		Auth         *AuthConfig `json:"auth"`
+		ExtractMode  string      `json:"extract_mode"`
+		ExtractRegex string      `json:"extract_regex"`
+		ExtractPipe  string      `json:"extract_pipe"`
 	}
 	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
 		return "", fmt.Errorf("解析 API 配置失败: %w", err)
 	}
 
-	respBody, err := fetchHTTP(ctx, cfg.URL, cfg.Method, cfg.Body, cfg.Auth, nil)
+	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, cfg.Body, cfg.Auth, nil)
 	if err != nil {
 		return "", fmt.Errorf("API 请求失败: %w", err)
+	}
+
+	if cfg.ExtractMode != "" {
+		return ExtractVersion(string(respBody), ExtractConfig{
+			Mode:  cfg.ExtractMode,
+			Regex: cfg.ExtractRegex,
+			Pipe:  cfg.ExtractPipe,
+		})
 	}
 
 	var data interface{}
@@ -84,18 +95,29 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 
 func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
 	var cfg struct {
-		URL      string      `json:"url"`
-		Method   string      `json:"method"`
-		Selector string      `json:"selector"`
-		Auth     *AuthConfig `json:"auth"`
+		URL          string      `json:"url"`
+		Method       string      `json:"method"`
+		Selector     string      `json:"selector"`
+		Auth         *AuthConfig `json:"auth"`
+		ExtractMode  string      `json:"extract_mode"`
+		ExtractRegex string      `json:"extract_regex"`
+		ExtractPipe  string      `json:"extract_pipe"`
 	}
 	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
 		return "", fmt.Errorf("解析 HTML 抓取配置失败: %w", err)
 	}
 
-	respBody, err := fetchHTTP(ctx, cfg.URL, cfg.Method, "", cfg.Auth, nil)
+	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, "", cfg.Auth, nil)
 	if err != nil {
 		return "", fmt.Errorf("HTML 页面请求失败: %w", err)
+	}
+
+	if cfg.ExtractMode != "" {
+		return ExtractVersion(string(respBody), ExtractConfig{
+			Mode:  cfg.ExtractMode,
+			Regex: cfg.ExtractRegex,
+			Pipe:  cfg.ExtractPipe,
+		})
 	}
 
 	return ExtractCSSSelector(string(respBody), cfg.Selector)

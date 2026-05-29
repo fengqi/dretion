@@ -133,6 +133,8 @@ func fetchCurrentVersion(ctx context.Context, currentVersionType, currentVersion
 		return CheckAPI(ctx, currentVersionConfig)
 	case "html_scrape":
 		return CheckHTMLScrape(ctx, currentVersionConfig)
+	case "agent":
+		return "", nil
 	default:
 		return "", fmt.Errorf("不支持的当前版本获取方式: %s", currentVersionType)
 	}

@@ -43,6 +43,7 @@ export default function SettingsPage() {
   const [githubToken, setGithubToken] = useState('')
   const [checkInterval, setCheckInterval] = useState('360')
   const [checkCache, setCheckCache] = useState('10')
+  const [agentEndpoint, setAgentEndpoint] = useState('')
   const [loading, setLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const { toast } = useToast()
@@ -54,6 +55,7 @@ export default function SettingsPage() {
         setGithubToken(s.github_token || '')
         setCheckInterval(String(s.check_interval_minutes || 360))
         setCheckCache(String(s.check_cache_minutes || 10))
+        setAgentEndpoint(s.agent_endpoint || '')
       } catch (err) {
         toast({ variant: 'destructive', title: '加载设置失败', description: String(err) })
       } finally {
@@ -69,6 +71,7 @@ export default function SettingsPage() {
         github_token: githubToken || undefined,
         check_interval_minutes: Number(checkInterval),
         check_cache_minutes: Number(checkCache),
+        agent_endpoint: agentEndpoint || undefined,
       })
       toast({ title: '设置已保存' })
     } catch (err) {
@@ -122,6 +125,13 @@ export default function SettingsPage() {
             <span className="text-xs text-muted-foreground ml-3">
               距离上次检查未超过该时间则跳过
             </span>
+          </FormRow>
+          <FormRow label="Agent 上报地址">
+            <Input
+              value={agentEndpoint}
+              onChange={(e) => setAgentEndpoint(e.target.value)}
+              placeholder="https://dretion.example.com"
+            />
           </FormRow>
         </CardContent>
       </Card>

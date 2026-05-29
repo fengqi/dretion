@@ -1,7 +1,7 @@
 # dretion 系统规格说明
 
 > 记录日期：2026-05-27
-> 最后更新：2026-05-27
+> 最后更新：2026-05-29
 
 ---
 
@@ -25,7 +25,7 @@
 | check_type | TEXT | ✓ | `github_release` / `api` / `html_scrape` |
 | check_config | TEXT (JSON) | ✓ | 检测配置，结构取决于 check_type |
 | current_version | TEXT | | 当前部署版本号 |
-| current_version_type | TEXT | | `manual` / `api` / `html_scrape` |
+| current_version_type | TEXT | | `manual` / `api` / `html_scrape` / `agent` |
 | current_version_config | TEXT (JSON) | | 当前版本获取配置，manual 时为 null |
 | latest_version | TEXT | | 官方最新版本 |
 | last_checked_at | TEXT (ISO8601) | | 最后检测时间 |
@@ -55,6 +55,7 @@
 | check_interval_minutes | INTEGER | 360 | 自动检测间隔（分钟） |
 | check_cache_minutes | INTEGER | 10 | 检测缓存时间（分钟） |
 | notify_config | TEXT (JSON) | `{}` | 通知渠道配置 |
+| agent_endpoint | TEXT | `''` | Agent 上报地址（dretion 的公网可达 URL） |
 
 **notify_config 结构：**
 ```json
@@ -80,18 +81,28 @@
 ### 3.2 HTTP API
 
 1. 发 HTTP 请求到指定 URL
-2. 按 JSONPath 提取
+2. 按 JSONPath 提取（默认 `$.version`），或按提取模式（regex/pipe）从原始响应提取
 3. 支持 GET/POST/PUT/PATCH/DELETE/HEAD
 4. 支持 Basic/Bearer/自定义 Header 认证
 
-配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}}`
+配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}, "extract_mode": "regex", "extract_regex": "..."}`
 
 ### 3.3 HTML 抓取
 
 1. 发 HTTP 请求获取页面
-2. 按 CSS 选择器提取版本
+2. 按 CSS 选择器提取，或按提取模式（regex/pipe）从原始 HTML 提取
 
-配置：`{"url": "...", "method": "GET", "selector": ".version > a"}`
+配置：`{"url": "...", "method": "GET", "selector": ".version > a", "extract_mode": "pipe", "extract_pipe": "grep -oP '...'"}`
+
+### 3.4 提取方式（通用，适用于 3.2 和 3.3）
+
+| 模式 | 说明 | 适用场景 |
+|------|------|---------|
+| regex | 正则从原始响应提取 | 响应文本规范 |
+| pipe | Shell 管道命令处理原始响应 | 需 awk/sed/jq 等工具 |
+| none | 原始响应即为版本号 | 极简场景 |
+
+设置提取模式后，优先于 JSONPath/CSS 选择器。
 
 ---
 
@@ -102,8 +113,30 @@
 | manual | 手动填写 |
 | api | 调内部 API 获取 |
 | html_scrape | 抓取页面获取 |
+| agent | 自动上报（agent 脚本） |
 
-检测时同步拉取当前版本并更新 `current_version`。拉取失败不影响最新版本检测。
+### 4.1 自动上报（agent）
+
+dretion 支持 client 机器通过 agent 脚本自动上报当前版本，适用于不方便从 HTTP 获取的部署环境。
+
+**流程：**
+
+1. 在软件编辑页配置 agent 参数：检测命令、输出来源、提取方式（正则/管道/无）
+2. 复制安装命令到 client 机器执行
+3. Install 脚本自动：
+   - 检测 OS（alpine / ubuntu / debian / centos / arch 等）
+   - 创建 `~/.local/bin/dretion.sh` agent 脚本
+   - 设置定时任务（alpine: `/etc/periodic/daily/`, ubuntu/debian: systemd timer, 其他: crontab）
+4. Agent 脚本每日执行：
+   - 自更新：下载最新 agent 脚本，sha1 校验后替换自身
+   - 拉取 `GET /api/software/{id}/agent-script` 获取命令配置
+   - 执行原始命令（如 `/usr/sbin/nginx -v`），捕获原始输出
+   - POST `{"raw_output":"..."}` 到 `/api/software/{id}/report`
+   - 服务端按配置的提取方式（regex/pipe/none）提取版本号
+
+**提取在服务端完成** — client 只跑原始命令、发原始输出，不要求安装 grep/awk/jq 等工具。
+
+**agent 脚本瘦 client** — 零外部依赖，JSON 解析用 grep/cut，不支持 jq。
 
 ---
 
@@ -135,13 +168,16 @@
 
 ## 七、API 接口
 
-全部接口需要 `Authorization: Bearer <token>`，登录接口除外。
-
 ### 7.1 认证
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/login` | 密码登录 → `{"token": "..."}` |
+| POST | `/api/login` | 返回静态 token（无需密码验证） |
+
+无需认证（使用 `?token=` query param 验证）：
+| GET | `/api/software/{id}/install.sh` | 安装脚本，`?token=xxx` |
+
+其余接口需要 `Authorization: Bearer <token>`。
 
 ### 7.2 业务接口
 
@@ -153,8 +189,14 @@
 | POST | `/api/software` | 新增 |
 | PUT | `/api/software/:id` | 编辑 |
 | DELETE | `/api/software/:id` | 删除 |
+| POST | `/api/software/:id/report` | agent 版本上报，body: `{"version":"..."}` 或 `{"raw_output":"..."}` |
+| GET | `/api/software/:id/agent.sh` | agent 脚本（动态生成，Header X-Checksum-Sha1） |
+| GET | `/api/software/:id/agent-script` | agent 命令配置 `{"command":"...","output_source":"..."}` |
+| POST | `/api/software/:id/agent-script/test` | agent 提取测试 |
 | POST | `/api/check/:id` | 单条检测 → `CheckResult` |
 | POST | `/api/check-all` | 全量检测 → `CheckResult[]` |
+| POST | `/api/check-preview` | 检测预览：传入 check_config + extract_mode，返回真实响应和提取结果 |
+| POST | `/api/extract-test` | 通用提取测试：传入 raw_output + extract_mode，返回提取结果 |
 | GET | `/api/settings` | 获取设置 |
 | PUT | `/api/settings` | 更新设置 |
 
@@ -178,15 +220,23 @@
 
 ---
 
-## 八、定时检测
+## 八、浏览器头透传
+
+前台点击「检测」时，前端 `fetch` 请求自动携带浏览器原生 User-Agent。后端 controller 读取 `r.Header` 中的 `User-Agent`、`Accept`、`Accept-Language` 存入 context，`FetchHTTP` 透传到外部请求。定时器触发的自动检测不受影响，使用默认值。
+
+---
+
+## 九、定时检测
 
 - 启动后每 `check_interval_minutes` 执行一次全量检测
 - 启动时立即执行一次
 - 后台独立 goroutine
 
+agent 类型不参与定时检测，由外部 agent 定时上报。
+
 ---
 
-## 九、前端路由
+## 十、前端路由
 
 未登录时任何路径显示登录页。登录后：
 
@@ -201,41 +251,51 @@
 
 ---
 
-## 十、布局与交互
+## 十一、布局与交互
 
-### 10.1 全局布局
+### 11.1 全局布局
 
 - 顶栏 56px：左 dretion 标识，右 仪表盘 | 基本设置 | 通知设置 | 退出
 - 内容区 `max-width: 1200px` 水平居中，不做全宽拉伸
 - 表单使用水平 label-input 布局（label 120px 右对齐，`items-start` + `pt-2` 对齐）
 
-### 10.2 登录页
+### 11.2 登录页
 
 居中表单，max-width 380px。
 
-### 10.3 仪表盘
+### 11.3 仪表盘
 
-表格列：名称 | 版本状态（当前 → 最新） | 状态标签 | 操作（检测 | 历史 | 编辑 | 删除）。
+表格列：名称 | 版本状态（current → latest，无 current 时也显示 latest） | 状态标签 | 操作（检测 | 历史 | 编辑 | 删除）。
 
 检测操作显示详细结果：版本号、缓存命中、错误原因。全部检测显示成功/失败统计。
 
-### 10.4 新增/编辑软件表单
+### 11.4 新增/编辑软件表单
 
 三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 仓库并切换检测方式。
 
-### 10.5 基本设置
+最新版本检测方式和当前部署版本的 agent 模式均支持提取方式三选一（正则/管道/无），带输出测试区域。
+
+agent 模式下显示：
+- 检测命令、输出来源（stdout/stderr/合并）
+- 提取方式及规则配置
+- 提取测试（正则前端 JS 模拟，管道请求后端执行）
+- AI 提示词（一键复制给 AI，含软件信息、检测命令、提取方式和样本输出）
+- 安装命令（一行 `curl URL | sh`，token 由服务端动态脚本注入）
+
+### 11.5 基本设置
 
 - GitHub Token（密码模式）
 - 自动检测间隔（下拉：1/3/6/12/24 小时）
 - 检测缓存时间（下拉：1/5/10/30 分钟、1 小时）
+- Agent 上报地址（dretion 的公网可达 URL，用于生成的安装命令和 agent 脚本）
 
-### 10.6 通知设置
+### 11.6 通知设置
 
 ntfy、Gotify、Email SMTP 三个渠道的配置表单。通知功能暂未连线。
 
 ---
 
-## 十一、技术栈
+## 十二、技术栈
 
 **后端（Go）：**
 
@@ -260,14 +320,13 @@ ntfy、Gotify、Email SMTP 三个渠道的配置表单。通知功能暂未连�
 
 ---
 
-## 十二、部署
+## 十三、部署
 
-Go 编译单一二进制，React 构建产物置于 `server/public/`：
+Go 编译单一二进制，React 构建产物嵌入 `server/public/` 或使用 `noembed` 构建纯 API 模式：
 
 ```bash
 cd server && go build .
-cd web && npm run build && cp -r dist ../server/public
-./server/dretion-server
+cd web && npm run build
 ```
 
 环境变量：
@@ -275,14 +334,13 @@ cd web && npm run build && cp -r dist ../server/public
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
 | `DRETION_PORT` | 否 | `8080` | |
-| `DRETION_ADMIN_PASSWORD` | 二选一 | — | |
-| `DRETION_ADMIN_TOKEN` | 二选一 | — | |
+| `DRETION_ADMIN_TOKEN` | 是 | — | API 认证 token，未设置时服务拒绝启动 |
 | `DRETION_DATA_DIR` | 否 | `.` | |
 | `DRETION_DATABASE_URL` | 否 | `sqlite:dretion.db` | |
 
 ---
 
-## 十三、项目结构
+## 十四、项目结构
 
 ```
 dretion/
@@ -292,6 +350,9 @@ dretion/
 │   ├── router/
 │   ├── controller/
 │   ├── service/
+│   │   ├── fetcher.go           # HTTP 请求 + 浏览器头透传
+│   │   ├── extract_version.go   # 通用提取（regex/pipe/none）
+│   │   └── ...
 │   ├── dao/
 │   ├── model/
 │   ├── middleware/
@@ -299,11 +360,11 @@ dretion/
 │   └── go.sum
 ├── web/
 │   ├── src/
-│   │   ├── api/            # fetch 封装 + 类型定义
-│   │   ├── components/     # ui 组件 (shadcn) + AuthGuard
-│   │   ├── layouts/        # AppLayout（顶栏 + 居中）
-│   │   ├── pages/          # 登录/仪表盘/表单/设置/版本历史
-│   │   └── routes/         # React Router 配置
+│   │   ├── api/                 # fetch 封装 + 类型定义
+│   │   ├── components/          # ui 组件 (shadcn) + AuthGuard
+│   │   ├── layouts/             # AppLayout（顶栏 + 居中）
+│   │   ├── pages/               # 登录/仪表盘/表单/设置/版本历史
+│   │   └── routes/              # React Router 配置
 │   ├── package.json
 │   └── vite.config.ts
 └── docs/

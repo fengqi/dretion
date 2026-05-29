@@ -106,6 +106,7 @@ export interface Settings {
       to: string
     }
   }
+  agent_endpoint: string
 }
 
 export function login(password: string): Promise<{ token: string }> {
@@ -178,6 +179,7 @@ interface SettingsRaw {
   check_interval_minutes: number
   check_cache_minutes: number
   notify_config: unknown
+  agent_endpoint: string
 }
 
 export function getSettings(): Promise<Settings> {
@@ -194,5 +196,45 @@ export function updateSettings(data: Partial<Settings>): Promise<Settings> {
       ...data,
       notify_config: data.notify_config ? JSON.stringify(data.notify_config) : undefined,
     }),
+  })
+}
+
+interface AgentScriptTestResult {
+  result?: string
+  error?: string
+}
+
+export function testAgentExtraction(id: number, data: {
+  raw_output: string
+  extract_mode: string
+  extract_regex?: string
+  extract_pipe?: string
+}): Promise<AgentScriptTestResult> {
+  return request(`/software/${id}/agent-script/test`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function testExtraction(data: {
+  raw_output: string
+  extract_mode: string
+  extract_regex?: string
+  extract_pipe?: string
+}): Promise<AgentScriptTestResult> {
+  return request('/extract-test', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function checkPreview(data: {
+  check_type: string
+  check_config: Record<string, unknown>
+  extract_mode: string
+}): Promise<{ raw_output: string; result?: string; error?: string }> {
+  return request('/check-preview', {
+    method: 'POST',
+    body: JSON.stringify(data),
   })
 }

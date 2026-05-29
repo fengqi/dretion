@@ -17,14 +17,15 @@ func New(cfg *config.Config, staticHandler http.Handler) http.Handler {
 
 	checkSvc := service.NewCheckService()
 
-	authCtrl := &controller.AuthController{AdminPassword: cfg.AdminPassword}
-	softwareCtrl := &controller.SoftwareController{}
+	authCtrl := &controller.AuthController{AdminToken: cfg.AdminToken}
+	softwareCtrl := &controller.SoftwareController{AdminToken: cfg.AdminToken}
 	checkCtrl := &controller.CheckController{CheckSvc: checkSvc}
 	settingsCtrl := &controller.SettingsController{}
 
 	// 无需认证的路由
 	r.Group(func(r chi.Router) {
 		r.Post("/api/login", authCtrl.Login)
+		r.Get("/api/software/{id}/install.sh", softwareCtrl.InstallScript)
 	})
 
 	// 需要认证的路由
@@ -38,6 +39,13 @@ func New(cfg *config.Config, staticHandler http.Handler) http.Handler {
 		r.Put("/api/software/{id}", softwareCtrl.Update)
 		r.Delete("/api/software/{id}", softwareCtrl.Delete)
 
+		r.Post("/api/software/{id}/report", softwareCtrl.ReportVersion)
+		r.Get("/api/software/{id}/agent.sh", softwareCtrl.AgentShell)
+		r.Get("/api/software/{id}/agent-script", softwareCtrl.AgentScript)
+		r.Post("/api/software/{id}/agent-script/test", softwareCtrl.AgentScriptTest)
+
+		r.Post("/api/extract-test", softwareCtrl.ExtractTest)
+		r.Post("/api/check-preview", checkCtrl.CheckPreview)
 		r.Post("/api/check/{id}", checkCtrl.CheckSingle)
 		r.Post("/api/check-all", checkCtrl.CheckAll)
 

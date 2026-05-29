@@ -162,10 +162,14 @@ export default function DashboardPage() {
                       ) : (
                         <span className="text-muted-foreground italic">—</span>
                       )}
-                      {s.current_version && s.latest_version && s.current_version !== s.latest_version && (
+                      {s.latest_version && (
                         <>
-                          <span className="text-muted-foreground">→</span>
-                          <span className="text-foreground">{s.latest_version}</span>
+                          {s.current_version && s.current_version !== s.latest_version && (
+                            <span className="text-muted-foreground">→</span>
+                          )}
+                          <span className={s.current_version !== s.latest_version ? 'text-foreground' : 'text-muted-foreground'}>
+                            {s.latest_version}
+                          </span>
                         </>
                       )}
                     </div>
