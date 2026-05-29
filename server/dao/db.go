@@ -2,7 +2,6 @@ package dao
 
 import (
 	"database/sql"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -79,82 +78,19 @@ func migrate() {
 			source TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY (software_id) REFERENCES software_entries(id) ON DELETE CASCADE
 		)`,
+		`CREATE TABLE IF NOT EXISTS settings (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL DEFAULT ''
+		)`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('github_token', '')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('check_interval_minutes', '360')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('check_cache_minutes', '10')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_config', '{}')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_endpoint', '')`,
 	}
 	for _, q := range queries {
 		if _, err := db.Exec(q); err != nil {
 			log.Fatalf("数据库迁移失败: %v\nSQL: %s", err, q)
 		}
 	}
-
-	migrateSettings()
-}
-
-func migrateSettings() {
-	// 检测旧表格式（含 id 列）
-	var hasOldCol int
-	err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('settings') WHERE name = 'id'").Scan(&hasOldCol)
-	if err == nil && hasOldCol > 0 {
-		log.Println("检测到旧版 settings 表，迁移到 key-value 格式...")
-
-		var token *string
-		var interval, cache int
-		var notify, endpoint string
-		err := db.QueryRow(
-			`SELECT github_token, check_interval_minutes, check_cache_minutes, notify_config, agent_endpoint FROM settings WHERE id = 1`,
-		).Scan(&token, &interval, &cache, &notify, &endpoint)
-		if err == nil {
-			// 暂存旧数据
-			oldToken := coalesce(token, "")
-			oldInterval := fmt.Sprintf("%d", interval)
-			oldCache := fmt.Sprintf("%d", cache)
-			oldNotify := notify
-			oldEndpoint := endpoint
-
-			db.Exec("DROP TABLE settings")
-			db.Exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`)
-
-			upsert := func(key, val string) {
-				db.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, val)
-			}
-			upsert("github_token", oldToken)
-			upsert("check_interval_minutes", oldInterval)
-			upsert("check_cache_minutes", oldCache)
-			upsert("notify_config", oldNotify)
-			upsert("agent_endpoint", oldEndpoint)
-		} else {
-			db.Exec("DROP TABLE settings")
-			createSettingsTable()
-			ensureSettingsDefaults()
-		}
-		log.Println("settings 表迁移完成")
-		return
-	}
-
-	// 创建或确保 key-value 表存在
-	createSettingsTable()
-	ensureSettingsDefaults()
-}
-
-func createSettingsTable() {
-	db.Exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`)
-}
-
-func ensureSettingsDefaults() {
-	defaults := map[string]string{
-		"github_token":           "",
-		"check_interval_minutes": "360",
-		"check_cache_minutes":    "10",
-		"notify_config":          "{}",
-		"agent_endpoint":         "",
-	}
-	for k, v := range defaults {
-		db.Exec("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", k, v)
-	}
-}
-
-func coalesce(s *string, def string) string {
-	if s == nil {
-		return def
-	}
-	return *s
 }
