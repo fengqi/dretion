@@ -13,11 +13,11 @@ COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ .
 COPY --from=web-builder /build/dist ./public
-RUN CGO_ENABLED=0 go build -o dretion-server .
+RUN CGO_ENABLED=0 go build -o dretion .
 
 # Stage 3: Minimal runtime image
 FROM alpine:3.21
 WORKDIR /app
-COPY --from=builder /build/dretion-server .
+COPY --from=builder /build/dretion .
 EXPOSE 8080
-CMD ["./dretion-server"]
+CMD ["./dretion"]

@@ -1,6 +1,7 @@
 # Build
-server/dretion-server
-server/public/
+server/dretion
+server/dretion.db*
+dretion.db*
 web/dist/
 web/node_modules/
 

@@ -16,13 +16,13 @@ build-web:  ## 构建 React 前端生产版本
 	cd web && npm run build
 
 build-server:  ## 编译 Go 后端二进制（纯 API 模式，不嵌入前端）
-	cd server && CGO_ENABLED=0 go build -o dretion-server .
+	cd server && CGO_ENABLED=0 go build -o dretion .
 
 build:  ## 完整构建：前端 → 嵌入 → 编译 Go 二进制
 	cd web && npm run build
 	cd server && rm -rf public && mkdir public && cp -r ../web/dist/* public/
-	cd server && CGO_ENABLED=0 GOARCH=amd64 GOOS=linux go build -o dretion-server .
-	rm -rf public
+	cd server && CGO_ENABLED=0 GOARCH=amd64 GOOS=linux go build -o dretion .
+	cd server && rm -rf public && mkdir public && touch public/.gitkeep
 
 docker-build:  ## 构建 Docker 镜像
 	docker build -t dretion:latest .
