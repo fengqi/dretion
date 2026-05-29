@@ -7,37 +7,46 @@ import (
 	"github.com/fengqi/dretion/model"
 )
 
-func ListSoftware(filter string) ([]model.Software, error) {
-	var query string
-	switch filter {
-	case "outdated":
-		query = `SELECT id, name, website, check_type, check_config,
-			current_version, current_version_type, current_version_config,
-			latest_version, last_checked_at, latest_found_at,
-			notify_channels, enabled, created_at, updated_at
-			FROM software_entries
-			WHERE latest_version IS NOT NULL AND current_version IS NOT NULL AND current_version != latest_version
-			ORDER BY updated_at DESC`
-	case "untracked":
-		query = `SELECT id, name, website, check_type, check_config,
-			current_version, current_version_type, current_version_config,
-			latest_version, last_checked_at, latest_found_at,
-			notify_channels, enabled, created_at, updated_at
-			FROM software_entries
-			WHERE current_version IS NULL
-			ORDER BY updated_at DESC`
-	default:
-		query = `SELECT id, name, website, check_type, check_config,
-			current_version, current_version_type, current_version_config,
-			latest_version, last_checked_at, latest_found_at,
-			notify_channels, enabled, created_at, updated_at
-			FROM software_entries
-			ORDER BY updated_at DESC`
+func ListSoftware(search string, status string, page int, pageSize int) ([]model.Software, int, error) {
+	where := "1=1"
+	args := []interface{}{}
+
+	if search != "" {
+		where += " AND name LIKE ?"
+		args = append(args, "%"+search+"%")
 	}
 
-	rows, err := GetDB().Query(query)
+	switch status {
+	case "outdated":
+		where += " AND latest_version IS NOT NULL AND current_version IS NOT NULL AND current_version != latest_version"
+	case "untracked":
+		where += " AND current_version IS NULL"
+	case "uptodate":
+		where += " AND current_version IS NOT NULL AND current_version = latest_version"
+	}
+
+	offset := (page - 1) * pageSize
+
+	// total count
+	var total int
+	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM software_entries WHERE %s`, where)
+	if err := GetDB().QueryRow(countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("查询软件总数失败: %w", err)
+	}
+
+	query := fmt.Sprintf(`SELECT id, name, website, check_type, check_config,
+		current_version, current_version_type, current_version_config,
+		latest_version, last_checked_at, latest_found_at,
+		notify_channels, enabled, created_at, updated_at
+		FROM software_entries
+		WHERE %s
+		ORDER BY updated_at DESC
+		LIMIT ? OFFSET ?`, where)
+
+	queryArgs := append(args, pageSize, offset)
+	rows, err := GetDB().Query(query, queryArgs...)
 	if err != nil {
-		return nil, fmt.Errorf("查询软件列表失败: %w", err)
+		return nil, 0, fmt.Errorf("查询软件列表失败: %w", err)
 	}
 	defer rows.Close()
 
@@ -51,12 +60,12 @@ func ListSoftware(filter string) ([]model.Software, error) {
 			&s.LatestVersion, &s.LastCheckedAt, &s.LatestFoundAt,
 			&s.NotifyChannels, &enabled, &s.CreatedAt, &s.UpdatedAt,
 		); err != nil {
-			return nil, fmt.Errorf("扫描软件行失败: %w", err)
+			return nil, 0, fmt.Errorf("扫描软件行失败: %w", err)
 		}
 		s.Enabled = enabled == 1
 		list = append(list, s)
 	}
-	return list, rows.Err()
+	return list, total, rows.Err()
 }
 
 func GetSoftwareByID(id int64) (*model.Software, error) {

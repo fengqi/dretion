@@ -88,6 +88,7 @@ func migrate() {
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_config', '{}')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_endpoint', '')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_report_frequency', 'weekly')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('page_size', '10')`,
 	}
 	for _, q := range queries {
 		if _, err := db.Exec(q); err != nil {

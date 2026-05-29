@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { RefreshCw, Pencil, Trash2, Plus, History } from 'lucide-react'
+import { RefreshCw, Pencil, Trash2, Plus, History, Search, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -19,6 +20,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { listSoftware, checkSoftware, checkAll, deleteSoftware, Software, type CheckResult } from '@/api/client'
 
@@ -35,23 +43,50 @@ function statusBadge(software: Software) {
 export default function DashboardPage() {
   const [software, setSoftware] = useState<Software[]>([])
   const [loading, setLoading] = useState(true)
+  const [total, setTotal] = useState(0)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [deleteTarget, setDeleteTarget] = useState<Software | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [checkingAll, setCheckingAll] = useState(false)
   const [checkingIds, setCheckingIds] = useState<Set<number>>(new Set())
+  const [searchInput, setSearchInput] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
   const navigate = useNavigate()
   const { toast } = useToast()
 
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(searchInput)
+      setCurrentPage(1)
+    }, 3000)
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [searchInput])
+
   const load = useCallback(async () => {
+    setLoading(true)
     try {
-      const data = await listSoftware()
-      setSoftware(data)
+      const data = await listSoftware({
+        q: debouncedSearch || undefined,
+        status: statusFilter,
+        page: currentPage,
+      })
+      setSoftware(data.items)
+      setTotal(data.total)
+      setPageSize(data.page_size)
     } catch (err) {
       toast({ variant: 'destructive', title: '加载失败', description: String(err) })
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [debouncedSearch, statusFilter, currentPage, toast])
 
   useEffect(() => { load() }, [load])
 
@@ -122,7 +157,7 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold">软件管理</h1>
-          <span className="text-sm text-muted-foreground">{software.length} 条</span>
+          <span className="text-sm text-muted-foreground">{software.length}/{total} 条</span>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleCheckAll} disabled={checkingAll || software.length === 0}>
@@ -134,6 +169,49 @@ export default function DashboardPage() {
             新增软件
           </Button>
         </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                if (debounceRef.current) clearTimeout(debounceRef.current)
+                setDebouncedSearch(searchInput)
+                setCurrentPage(1)
+              }
+            }}
+            placeholder="搜索软件名称..."
+            className="pl-9 pr-9"
+          />
+          {searchInput && (
+            <button
+              onClick={() => {
+                setSearchInput('')
+                if (debounceRef.current) clearTimeout(debounceRef.current)
+                setDebouncedSearch('')
+                setCurrentPage(1)
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setCurrentPage(1) }}>
+          <SelectTrigger className="w-[130px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部</SelectItem>
+            <SelectItem value="untracked">待确认</SelectItem>
+            <SelectItem value="uptodate">已最新</SelectItem>
+            <SelectItem value="outdated">有更新</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {loading ? (
@@ -220,6 +298,30 @@ export default function DashboardPage() {
               ))}
             </TableBody>
           </Table>
+        </div>
+      )}
+
+      {!loading && total > 0 && (
+        <div className="flex items-center justify-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={currentPage <= 1}
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <span className="text-sm text-muted-foreground px-3">
+            {currentPage} / {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={currentPage >= totalPages}
+            onClick={() => setCurrentPage((p) => p + 1)}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </Button>
         </div>
       )}
 

@@ -17,6 +17,7 @@ func GetSettings() (*model.Settings, error) {
 	s := &model.Settings{
 		CheckIntervalMinutes: 360,
 		CheckCacheMinutes:    10,
+		PageSize:             10,
 		NotifyConfig:         "{}",
 	}
 
@@ -44,6 +45,10 @@ func GetSettings() (*model.Settings, error) {
 			s.AgentEndpoint = value
 		case "agent_report_frequency":
 			s.AgentReportFrequency = value
+		case "page_size":
+			if v, err := strconv.Atoi(value); err == nil && v > 0 {
+				s.PageSize = v
+			}
 		}
 	}
 
@@ -71,6 +76,7 @@ func UpdateSettings(s *model.Settings) error {
 	upsert("notify_config", s.NotifyConfig)
 	upsert("agent_endpoint", s.AgentEndpoint)
 	upsert("agent_report_frequency", s.AgentReportFrequency)
+	upsert("page_size", strconv.Itoa(s.PageSize))
 
 	return tx.Commit()
 }

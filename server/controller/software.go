@@ -175,9 +175,26 @@ type SoftwareController struct {
 }
 
 func (c *SoftwareController) List(w http.ResponseWriter, r *http.Request) {
-	filter := r.URL.Query().Get("filter")
+	q := r.URL.Query().Get("q")
+	status := r.URL.Query().Get("status")
 
-	list, err := dao.ListSoftware(filter)
+	page := 1
+	if p := r.URL.Query().Get("page"); p != "" {
+		if v, err := strconv.Atoi(p); err == nil && v > 0 {
+			page = v
+		}
+	}
+
+	pageSize := 10
+	if ps := r.URL.Query().Get("page_size"); ps != "" {
+		if v, err := strconv.Atoi(ps); err == nil && v > 0 {
+			pageSize = v
+		}
+	} else if settings, err := dao.GetSettings(); err == nil && settings.PageSize > 0 {
+		pageSize = settings.PageSize
+	}
+
+	list, total, err := dao.ListSoftware(q, status, page, pageSize)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
@@ -186,7 +203,12 @@ func (c *SoftwareController) List(w http.ResponseWriter, r *http.Request) {
 		list = []model.Software{}
 	}
 
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, model.PaginatedSoftware{
+		Items:    list,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	})
 }
 
 func (c *SoftwareController) Get(w http.ResponseWriter, r *http.Request) {

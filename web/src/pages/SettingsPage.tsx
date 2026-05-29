@@ -43,6 +43,7 @@ export default function SettingsPage() {
   const [githubToken, setGithubToken] = useState('')
   const [checkInterval, setCheckInterval] = useState('360')
   const [checkCache, setCheckCache] = useState('10')
+  const [pageSize, setPageSize] = useState('10')
   const [agentEndpoint, setAgentEndpoint] = useState('')
   const [agentReportFrequency, setAgentReportFrequency] = useState('weekly')
   const [loading, setLoading] = useState(false)
@@ -56,6 +57,7 @@ export default function SettingsPage() {
         setGithubToken(s.github_token || '')
         setCheckInterval(String(s.check_interval_minutes || 360))
         setCheckCache(String(s.check_cache_minutes || 10))
+        setPageSize(String(s.page_size || 10))
         setAgentEndpoint(s.agent_endpoint || '')
         setAgentReportFrequency(s.agent_report_frequency || 'weekly')
       } catch (err) {
@@ -73,6 +75,7 @@ export default function SettingsPage() {
         github_token: githubToken || undefined,
         check_interval_minutes: Number(checkInterval),
         check_cache_minutes: Number(checkCache),
+        page_size: Number(pageSize),
         agent_endpoint: agentEndpoint || undefined,
         agent_report_frequency: agentReportFrequency,
       })
@@ -87,6 +90,13 @@ export default function SettingsPage() {
   if (initialLoading) {
     return <p className="text-muted-foreground text-sm">加载中...</p>
   }
+
+  const pageSizeOptions = [
+  { value: '5', label: '5 条' },
+  { value: '10', label: '10 条' },
+  { value: '20', label: '20 条' },
+  { value: '50', label: '50 条' },
+]
 
   const frequencyOptions = [
   { value: 'daily', label: '每天' },
@@ -134,6 +144,18 @@ return (
             <span className="text-xs text-muted-foreground ml-3">
               距离上次检查未超过该时间则跳过
             </span>
+          </FormRow>
+          <FormRow label="每页条数">
+            <Select value={pageSize} onValueChange={setPageSize}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {pageSizeOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </FormRow>
           <FormRow label="Agent 上报地址">
             <Input

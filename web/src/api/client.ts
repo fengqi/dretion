@@ -94,6 +94,7 @@ export interface Settings {
   github_token: string
   check_interval_minutes: number
   check_cache_minutes: number
+  page_size: number
   notify_config: {
     ntfy?: { server: string; topic: string }
     gotify?: { server: string; token: string }
@@ -117,11 +118,26 @@ export function login(password: string): Promise<{ token: string }> {
   })
 }
 
-export function listSoftware(filter?: string): Promise<Software[]> {
-  const query = filter ? `?filter=${filter}` : ''
-  return request<SoftwareRaw[]>(`/software${query}`).then((list) =>
-    list.map(normalizeSoftware)
-  )
+export interface PaginatedSoftware {
+  items: Software[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export function listSoftware(params?: { q?: string; status?: string; page?: number; page_size?: number }): Promise<PaginatedSoftware> {
+  const query = new URLSearchParams()
+  if (params?.q) query.set('q', params.q)
+  if (params?.status && params.status !== 'all') query.set('status', params.status)
+  if (params?.page && params.page > 1) query.set('page', String(params.page))
+  if (params?.page_size) query.set('page_size', String(params.page_size))
+  const qs = query.toString()
+  return request<{ items: SoftwareRaw[]; total: number; page: number; page_size: number }>(`/software${qs ? '?' + qs : ''}`).then((data) => ({
+    items: data.items.map(normalizeSoftware),
+    total: data.total,
+    page: data.page,
+    page_size: data.page_size,
+  }))
 }
 
 export function getSoftware(id: number): Promise<Software> {
@@ -179,6 +195,7 @@ interface SettingsRaw {
   github_token: string
   check_interval_minutes: number
   check_cache_minutes: number
+  page_size: number
   notify_config: unknown
   agent_endpoint: string
   agent_report_frequency: string
