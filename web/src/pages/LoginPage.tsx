@@ -30,7 +30,10 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <Card className="w-full max-w-[380px]">
         <CardHeader className="text-center pb-6">
-          <CardTitle className="text-2xl">dretion</CardTitle>
+          <CardTitle className="text-2xl flex items-center justify-center gap-2">
+            <img src="/favicon.svg" alt="dretion" className="h-6 w-6" />
+            dretion
+          </CardTitle>
           <CardDescription>管理后台</CardDescription>
         </CardHeader>
         <CardContent>

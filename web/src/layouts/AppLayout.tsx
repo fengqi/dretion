@@ -16,7 +16,10 @@ export default function AppLayout() {
     <div className="min-h-screen bg-muted">
       <nav className="h-14 border-b bg-background sticky top-0 z-50">
         <div className="max-w-[1200px] mx-auto px-6 h-full flex items-center justify-between">
-          <span className="text-lg font-semibold tracking-tight">dretion</span>
+          <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <img src="/favicon.svg" alt="dretion" className="h-6 w-6" />
+            dretion
+          </span>
           <div className="flex items-center gap-6">
             <NavLink to="/" end className={linkClass}>
               首页
