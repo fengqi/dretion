@@ -24,25 +24,41 @@ SOFTWARE_NAME="%s"
 TOKEN="%s"
 ENDPOINT="%s"
 
+# download helpers - use curl or wget
+if command -v curl >/dev/null 2>&1; then
+  _dl_O()   { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -H "Authorization: Bearer $TOKEN" "$2"; }
+  _dl_OD()  { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -D "$2" -H "Authorization: Bearer $TOKEN" "$3"; }
+  _dl_get() { curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $TOKEN" "$1"; }
+  _dl_post(){ curl -fsSL --connect-timeout 10 --max-time 30 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1" "$2" >/dev/null 2>&1; }
+elif command -v wget >/dev/null 2>&1; then
+  _dl_O()   { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q "$2"; }
+  _dl_OD()  { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q -S "$3" 2>"$2"; }
+  _dl_get() { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -qO- "$1"; }
+  _dl_post(){ wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" --header="Content-Type: application/json" --post-data="$1" -qO- "$2" >/dev/null 2>&1; }
+else
+  echo "dretion: need curl or wget" >&2; exit 1
+fi
+
 # 1. Self-update
 TMPF=$(mktemp) || TMPF=/tmp/dretion.sh
 TMPF_H=$(mktemp) || TMPF_H=/tmp/dretion_headers
 trap 'rm -f $TMPF $TMPF_H' EXIT
-curl -fsSL -D "$TMPF_H" -o "$TMPF" \
-  -H "Authorization: Bearer $TOKEN" \
-  "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
+_dl_OD "$TMPF" "$TMPF_H" "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
 EXPECTED=$(grep -i X-Checksum-Sha1 "$TMPF_H" 2>/dev/null | tr -d '\r' | awk '{print $2}')
 ACTUAL=$(sha1sum "$TMPF" 2>/dev/null | awk '{print $1}')
 rm -f "$TMPF_H"
 if [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] && [ -s "$TMPF" ]; then
-  cp "$TMPF" "$0"
-  chmod +x "$0"
-  exec "$0" "$@"
+  # 避免循环重执行：当前文件已是相同内容则跳过
+  CURRENT_SHA=$(sha1sum "$0" 2>/dev/null | awk '{print $1}')
+  if [ "$EXPECTED" != "$CURRENT_SHA" ]; then
+    cp "$TMPF" "$0"
+    chmod +x "$0"
+    exec "$0" "$@"
+  fi
 fi
 
 # 2. Fetch command config
-CFG=$(curl -fsSL -H "Authorization: Bearer $TOKEN" \
-  "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
+CFG=$(_dl_get "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
 CMD=$(echo "$CFG" | grep -o '"command":"[^"]*"' | cut -d'"' -f4)
 SRC=$(echo "$CFG" | grep -o '"output_source":"[^"]*"' | cut -d'"' -f4)
 [ -z "$CMD" ] && { echo "dretion: invalid config"; exit 1; }
@@ -57,10 +73,7 @@ esac
 
 # 4. Report raw_output
 BODY=$(printf '{"raw_output":"%%s"}' "$(printf '%%s' "$RAWO" | sed 's/\\/\\\\/g; s/"/\\"/g')")
-curl -fsSL -X POST "$ENDPOINT/api/software/$SOFTWARE_ID/report" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "$BODY" >/dev/null 2>&1
+_dl_post "$BODY" "$ENDPOINT/api/software/$SOFTWARE_ID/report"
 echo "dretion: $SOFTWARE_NAME reported"
 `
 
@@ -72,7 +85,6 @@ type agentFullConfig struct {
 	ExtractRegex string `json:"extract_regex"`
 	ExtractPipe  string `json:"extract_pipe"`
 }
-
 
 // reportVersionRequest 是 report 接口的请求体
 type reportVersionRequest struct {
@@ -441,6 +453,15 @@ ENDPOINT="%s"
 SOFTWARE_ID=%s
 SOFTWARE_NAME="%s"
 
+# download helper - use curl or wget
+if command -v curl >/dev/null 2>&1; then
+  _dl_O() { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -H "Authorization: Bearer $TOKEN" "$2"; }
+elif command -v wget >/dev/null 2>&1; then
+  _dl_O() { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q "$2"; }
+else
+  echo "dretion: need curl or wget" >&2; exit 1
+fi
+
 IS_ROOT() { [ "$(id -u)" -eq 0 ]; }
 SUDO() { if IS_ROOT; then "$@"; else sudo "$@"; fi; }
 
@@ -459,9 +480,7 @@ OS=$(detect_os)
 AGENT_FILE="$HOME/.local/bin/dretion.sh"
 mkdir -p "$HOME/.local/bin"
 
-curl -fsSL -o "$AGENT_FILE" \
-  -H "Authorization: Bearer $TOKEN" \
-  "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
+_dl_O "$AGENT_FILE" "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
 chmod +x "$AGENT_FILE"
 
 case "$OS" in
@@ -538,5 +557,3 @@ func (c *SoftwareController) InstallScript(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(script))
 }
-
-
