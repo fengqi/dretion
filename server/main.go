@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"os"
@@ -24,11 +23,6 @@ func main() {
 	checkSvc := service.NewCheckService()
 	scheduler := service.NewScheduler(checkSvc)
 	scheduler.Start()
-
-	// 启动时立即执行一次检测
-	go func() {
-		checkSvc.CheckAll(context.Background())
-	}()
 
 	r := router.New(cfg, webHandler())
 
