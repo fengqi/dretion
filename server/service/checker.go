@@ -54,11 +54,12 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 
 func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 	var cfg struct {
-		URL        string      `json:"url"`
-		Method     string      `json:"method"`
-		Expression string      `json:"expression"`
-		Body       string      `json:"body"`
-		Auth       *AuthConfig `json:"auth"`
+		URL         string      `json:"url"`
+		Method      string      `json:"method"`
+		Expression  string      `json:"expression"`
+		Body        string      `json:"body"`
+		Auth        *AuthConfig `json:"auth"`
+		ExtractMode string      `json:"extract_mode"`
 	}
 	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
 		return "", fmt.Errorf("解析 API 配置失败: %w", err)
@@ -70,14 +71,18 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 	}
 
 	text := string(respBody)
-	if cfg.Expression != "" {
+	if cfg.Expression != "" || cfg.ExtractMode == "" {
+		expression := cfg.Expression
+		if expression == "" {
+			expression = "$.version"
+		}
 		var data interface{}
 		if err := json.Unmarshal(respBody, &data); err != nil {
-			return "", fmt.Errorf("解析 API 响应失败: %w", err)
-		}
-		text, err = ExtractJSONPath(data, cfg.Expression)
-		if err != nil {
-			return "", err
+			if cfg.ExtractMode == "" {
+				return "", fmt.Errorf("解析 API 响应失败: %w", err)
+			}
+		} else {
+			text, _ = ExtractJSONPath(data, expression)
 		}
 	}
 
