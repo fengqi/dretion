@@ -20,13 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+
 import { useToast } from '@/hooks/use-toast'
 import { listSoftware, checkSoftware, checkAll, deleteSoftware, Software, type CheckResult } from '@/api/client'
 
@@ -203,17 +197,26 @@ export default function DashboardPage() {
             </button>
           )}
         </div>
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setCurrentPage(1) }}>
-          <SelectTrigger className="w-[130px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">全部</SelectItem>
-            <SelectItem value="untracked">待确认</SelectItem>
-            <SelectItem value="uptodate">已最新</SelectItem>
-            <SelectItem value="outdated">有更新</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
+          {[
+            { value: 'all', label: '全部' },
+            { value: 'untracked', label: '待确认' },
+            { value: 'uptodate', label: '已最新' },
+            { value: 'outdated', label: '有更新' },
+          ].map((item) => (
+            <button
+              key={item.value}
+              onClick={() => { setStatusFilter(item.value); setCurrentPage(1) }}
+              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                statusFilter === item.value
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
