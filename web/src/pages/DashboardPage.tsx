@@ -31,10 +31,12 @@ import { useToast } from '@/hooks/use-toast'
 import { listSoftware, checkSoftware, checkAll, deleteSoftware, Software, type CheckResult } from '@/api/client'
 
 function statusBadge(software: Software) {
-  if (!software.current_version) {
+  const cv = software.current_version?.replace(/^[vV]/, '')
+  const lv = software.latest_version?.replace(/^[vV]/, '')
+  if (!cv) {
     return <Badge variant="secondary" className="bg-amber-100 text-amber-800 hover:bg-amber-100">待确认</Badge>
   }
-  if (software.current_version === software.latest_version) {
+  if (cv === lv) {
     return <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">已最新</Badge>
   }
   return <Badge variant="secondary" className="bg-red-100 text-red-800 hover:bg-red-100">有更新</Badge>
