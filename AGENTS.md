@@ -51,6 +51,8 @@ server/
 web/src/
 ├── api/client.ts              fetch 封装，JSON 对象↔字符串自动转换
 ├── components/                shadcn/ui 组件（不要手写）+ AuthGuard
+│   ├── ExtractModeSection.tsx 提取方式选择 + 提取测试 + AI 提示词一体组件
+│   └── AuthForm.tsx           认证配置表单（Basic/Bearer/Header）
 ├── layouts/AppLayout.tsx      顶栏 + max-w-[1200px] 居中 + Outlet
 ├── pages/                     页面组件
 ├── routes/                    React Router 配置
@@ -173,28 +175,29 @@ web/src/
 
 **GitHub Release：** `GET /repos/{owner}/{repo}/releases/latest`，按 JSONPath 提取（默认 `.tag_name`），自动使用 `github_token`。配置：`{"repo": "nginx/nginx", "expression": ".tag_name"}`
 
-**HTTP API：** 发 HTTP 请求，按 JSONPath 或提取模式（regex/pipe/none）提取。支持 GET/POST/PUT/PATCH/DELETE/HEAD，支持 Basic/Bearer/自定义 Header。配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}, "extract_mode": "...", "extract_regex": "..."}`
+**HTTP API：** 发 HTTP 请求，按 JSONPath 提取。支持 GET/POST/PUT/PATCH/DELETE/HEAD，支持 Basic/Bearer/自定义 Header。配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}}`
 
-**HTML 抓取：** 发 HTTP 请求获取页面，CSS 选择器或提取模式提取。配置：`{"url": "...", "method": "GET", "selector": ".version > a", "extract_mode": "...", "extract_pipe": "grep -oP '...'"}`
+**HTML 抓取：** 发 HTTP 请求获取页面，CSS 选择器提取。配置：`{"url": "...", "method": "GET", "selector": ".version > a", "auth": {...}}`
 
-### 提取方式（通用，适用于 HTTP API 和 HTML 抓取）
+### 提取方式
 
-| 模式 | 说明 | 适用场景 |
-|------|------|---------|
-| regex | 正则从原始响应提取 | 响应文本规范 |
-| pipe | Shell 管道命令处理原始响应 | 需 awk/sed/jq 等工具 |
-| none | 原始响应即为版本号 | 极简场景 |
+三种检测方式都可选配提取方式，串联使用：
 
-设置提取模式后，优先于 JSONPath/CSS 选择器。通用 `service.ExtractVersion()` 实现。
+1. 先 JSONPath / CSS 选择器筛选出元素文本
+2. 再对筛选结果做 regex/pipe/none 提取
+
+提取逻辑统一在 `fetchLatestVersion` / `fetchCurrentVersion` 末尾执行，checker 函数只负责获取数据和结构化提取（JSONPath/CSS）。
 
 ### 当前部署版本获取
 
 | 方式 | 说明 |
 |------|------|
 | manual | 手动填写 |
-| api | 调内部 API 获取 |
-| html_scrape | 抓取页面获取 |
+| api | 调内部 API 获取，支持提取方式（regex/pipe/none） |
+| html_scrape | 抓取页面获取，支持提取方式（regex/pipe/none） |
 | agent | 自动上报（agent 脚本） |
+
+`api` 和 `html_scrape` 类型的提取方式与最新版本检测一致：先 JSONPath/CSS 选择器筛选，再对结果做提取。
 
 ### Agent 自动上报
 
@@ -261,6 +264,8 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - Login 接口不校验密码，直接返回静态 token
 - `FetchHTTP` 透传浏览器 `User-Agent`、`Accept`、`Accept-Language`（从 context 读取）
 - 提取方式分三种（regex/pipe/none），通用 `service.ExtractVersion()` 实现
+- 提取逻辑统一在 `fetchLatestVersion` / `fetchCurrentVersion` 末尾执行，三个 `Check*` 函数只负责 HTTP 请求 + JSONPath/CSS 选择器
+- check_config 和 current_version_config 的 `extract_mode` / `extract_regex` / `extract_pipe` 字段由 `extractConfig` struct 统一解析
 - Agent 脚本零外部依赖，JSON 解析用 grep/cut；提取在服务端完成
 - 安装命令为一键式 `curl URL | sh`，token 由服务端动态注入
 
@@ -308,5 +313,6 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - 表单使用水平 label-input 布局（label 120px 右对齐，`items-start` + `pt-2`）
 - 仪表盘表格列：名称 / 版本状态（current → latest）/ 状态标签 / 操作（检测 | 历史 | 编辑 | 删除）
 - 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
+- 最新版本检测和当前部署版本（api/html_scrape）共用 `ExtractModeSection` 组件，提取方式为 regex/pipe/none
 - agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令
 - 通知设置（ntfy/Gotify/Email SMTP）暂未连线
