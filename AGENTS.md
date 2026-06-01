@@ -11,13 +11,22 @@ cd server && go build . && go vet ./...
 cd web && npm run build
 ```
 
+## Docker
+
+```bash
+# 持久化 SQLite 数据
+docker run -d -p 8080:8080 -v /host/path/data:/data -e DRETION_ADMIN_TOKEN=xxx dretion
+```
+
+镜像内 `DRETION_DATA_DIR=/data`，声明了 `VOLUME /data`，挂载后数据库文件保存在 `/data/dretion.db`。
+
 ## 环境变量
 
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
 | `DRETION_PORT` | 否 | `8080` | 监听端口 |
 | `DRETION_ADMIN_TOKEN` | 是 | — | API 认证 token，未设置时服务拒绝启动 |
-| `DRETION_DATA_DIR` | 否 | `.` | 数据目录 |
+| `DRETION_DATA_DIR` | 否 | `.`（Docker 镜像内为 `/data`） | 数据目录 |
 | `DRETION_DATABASE_URL` | 否 | `sqlite:dretion.db` | 数据库连接 |
 
 ## 目录结构

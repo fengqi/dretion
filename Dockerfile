@@ -19,5 +19,7 @@ RUN CGO_ENABLED=0 go build -o dretion .
 FROM alpine:3.21
 WORKDIR /app
 COPY --from=builder /build/dretion .
+ENV DRETION_DATA_DIR=/data
+VOLUME /data
 EXPOSE 8080
 CMD ["./dretion"]
