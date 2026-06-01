@@ -1,6 +1,8 @@
 # dretion
 
-Go 后端 + React 前端，SQLite。功能规格见 `docs/SPEC.md`。
+> ⚠️ 本文档描述与代码可能不同步。修改代码逻辑（新增字段、改 API 参数、改模型默认值等）后，必须同步更新本文档的对应章节，避免下一个 agent 拿到过时的描述。
+
+Go 后端 + React 前端，SQLite。
 
 ## 构建
 
@@ -9,12 +11,21 @@ cd server && go build . && go vet ./...
 cd web && npm run build
 ```
 
+## 环境变量
+
+| 变量 | 必填 | 默认值 | 说明 |
+|------|------|--------|------|
+| `DRETION_PORT` | 否 | `8080` | 监听端口 |
+| `DRETION_ADMIN_TOKEN` | 是 | — | API 认证 token，未设置时服务拒绝启动 |
+| `DRETION_DATA_DIR` | 否 | `.` | 数据目录 |
+| `DRETION_DATABASE_URL` | 否 | `sqlite:dretion.db` | 数据库连接 |
+
 ## 目录结构
 
 ```
 server/
 ├── main.go                    入口，初始化 DB → 调度器 → 路由
-├── config/                    环境变量读取（仅 DRETION_ADMIN_TOKEN 必需）
+├── config/                    环境变量读取
 ├── router/                    路由注册 + 中间件挂载
 ├── controller/                参数校验、调用 service、写响应
 ├── service/                   业务逻辑（检测、提取、版本比较、调度）
@@ -37,13 +48,207 @@ web/src/
 └── lib/                       cn() 工具函数
 ```
 
+## 数据模型
+
+### software_entries
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | INTEGER PK | 自增 | 主键 |
+| name | TEXT | ✓ | 软件名称 |
+| website | TEXT | | 官网或仓库地址 |
+| check_type | TEXT | ✓ | `github_release` / `api` / `html_scrape` |
+| check_config | TEXT (JSON) | ✓ | 检测配置，结构取决于 check_type |
+| current_version | TEXT | | 当前部署版本号 |
+| current_version_type | TEXT | | `manual` / `api` / `html_scrape` / `agent` |
+| current_version_config | TEXT (JSON) | | 当前版本获取配置，manual 时为 null |
+| latest_version | TEXT | | 官方最新版本 |
+| last_checked_at | TEXT (ISO8601) | | 最后检测时间 |
+| latest_found_at | TEXT (ISO8601) | | 最新版本首次发现时间 |
+| notify_channels | TEXT (JSON) | | `["ntfy","email"]` |
+| enabled | INTEGER | | 是否启用，默认 1 |
+| created_at | TEXT (ISO8601) | | |
+| updated_at | TEXT (ISO8601) | | |
+
+### version_history
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | INTEGER PK | 主键 |
+| software_id | INTEGER | 关联 software_entries.id |
+| version | TEXT | 版本号 |
+| detected_at | TEXT (ISO8601) | 首次发现该版本的时间 |
+| source | TEXT | 来源（check_type） |
+
+去重规则：只在与上一条历史记录的版本不同时才写入。同一版本不重复记录。
+
+### settings（key-value 表）
+
+两列：`key TEXT PRIMARY KEY`，`value TEXT NOT NULL`。DAO 用 switch 映射到 Go struct。
+
+| key | value 说明 | 默认值 |
+|-----|-----------|--------|
+| `github_token` | GitHub Token | `''` |
+| `check_interval_minutes` | 自动检测间隔（分钟） | `360` |
+| `check_cache_minutes` | 检测缓存时间（分钟） | `10` |
+| `notify_config` | 通知渠道配置（JSON 字符串） | `{}` |
+| `agent_endpoint` | Agent 上报地址（dretion 公网可达 URL） | `''` |
+| `agent_report_frequency` | Agent 上报频率 | `weekly` |
+| `page_size` | 列表每页条数 | `10` |
+
+**notify_config 结构：**
+```json
+{
+  "ntfy":   {"server": "https://ntfy.sh", "topic": "xxx"},
+  "gotify": {"server": "https://gotify.example.com", "token": "xxx"},
+  "email":  {"smtp_host": "...", "smtp_port": 587, "username": "...", "password": "...", "from": "...", "to": "..."}
+}
+```
+
+## API 接口
+
+### 认证
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/login` | 返回静态 token（无需密码验证） |
+
+无需认证（使用 `?token=` query param 验证）：
+| GET | `/api/software/{id}/install.sh` | 安装脚本 |
+
+其余接口需要 `Authorization: Bearer <token>`。
+
+### 业务接口
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/software` | 软件列表，`?q=` 搜索，`?status=outdated\|untracked\|uptodate` 筛选，`?page=` `?page_size=` 分页 |
+| GET | `/api/software/:id` | 软件详情 |
+| GET | `/api/software/:id/history` | 版本历史 |
+| POST | `/api/software` | 新增 |
+| PUT | `/api/software/:id` | 编辑 |
+| DELETE | `/api/software/:id` | 删除 |
+| POST | `/api/software/:id/report` | agent 版本上报，body `{"version"\|"raw_output": "..."}` |
+| GET | `/api/software/:id/agent.sh` | agent 安装脚本（动态生成，Header X-Checksum-Sha1） |
+| GET | `/api/software/:id/agent-script` | agent 命令配置 `{"command":"...","output_source":"..."}` |
+| POST | `/api/software/:id/agent-script/test` | agent 提取测试 |
+| POST | `/api/check/:id` | 单条检测 → `CheckResult` |
+| POST | `/api/check-all` | 全量检测 → `CheckResult[]` |
+| POST | `/api/check-preview` | 检测预览：传入 check_config + extract_mode，返回真实响应和提取结果 |
+| POST | `/api/extract-test` | 通用提取测试：传入 raw_output + extract_mode → 提取结果 |
+| GET | `/api/settings` | 获取设置 |
+| PUT | `/api/settings` | 更新设置 |
+
+**统一响应格式：**
+
+```json
+{"ok": true,  "data": { ... }}
+{"ok": false, "error": {"code": "NOT_FOUND", "message": "..."}}
+```
+
+**CheckResult：**
+```json
+{
+  "software_id": 1,
+  "name": "nginx",
+  "cached": false,
+  "latest_version": "1.27.4",
+  "current_version": "1.26.0",
+  "error": ""
+}
+```
+
+## 版本检测
+
+### 检测方式
+
+**GitHub Release：** `GET /repos/{owner}/{repo}/releases/latest`，按 JSONPath 提取（默认 `.tag_name`），自动使用 `github_token`。配置：`{"repo": "nginx/nginx", "expression": ".tag_name"}`
+
+**HTTP API：** 发 HTTP 请求，按 JSONPath 或提取模式（regex/pipe/none）提取。支持 GET/POST/PUT/PATCH/DELETE/HEAD，支持 Basic/Bearer/自定义 Header。配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}, "extract_mode": "...", "extract_regex": "..."}`
+
+**HTML 抓取：** 发 HTTP 请求获取页面，CSS 选择器或提取模式提取。配置：`{"url": "...", "method": "GET", "selector": ".version > a", "extract_mode": "...", "extract_pipe": "grep -oP '...'"}`
+
+### 提取方式（通用，适用于 HTTP API 和 HTML 抓取）
+
+| 模式 | 说明 | 适用场景 |
+|------|------|---------|
+| regex | 正则从原始响应提取 | 响应文本规范 |
+| pipe | Shell 管道命令处理原始响应 | 需 awk/sed/jq 等工具 |
+| none | 原始响应即为版本号 | 极简场景 |
+
+设置提取模式后，优先于 JSONPath/CSS 选择器。通用 `service.ExtractVersion()` 实现。
+
+### 当前部署版本获取
+
+| 方式 | 说明 |
+|------|------|
+| manual | 手动填写 |
+| api | 调内部 API 获取 |
+| html_scrape | 抓取页面获取 |
+| agent | 自动上报（agent 脚本） |
+
+### Agent 自动上报
+
+client 机器通过 agent 脚本自动上报当前版本，适用于不方便从 HTTP 获取的部署环境。
+
+**流程：**
+
+1. 软件编辑页配置 agent 参数：检测命令、输出来源、提取方式
+2. 复制安装命令到 client 机器执行
+3. Install 脚本自动检测 OS（alpine/ubuntu/debian/centos/arch），创建 `~/.local/bin/dretion.sh`，设置定时任务（alpine: `/etc/periodic/daily/`；ubuntu/debian: systemd timer；其他: crontab）
+4. Agent 脚本每日执行：自更新（sha1 校验）→ 拉取命令配置 → 执行原始命令 → POST `{"raw_output":"..."}` → 服务端提取版本号
+
+提取在服务端完成，agent 零外部依赖（JSON 解析用 grep/cut）。
+
+### 版本状态
+
+| 状态 | 颜色 | 条件 |
+|------|------|------|
+| 已最新 | 🟢 绿 | `currentVersion == latestVersion` |
+| 有更新 | 🔴 红 | 两者都有值且不相等 |
+| 待确认 | 🟡 黄 | `currentVersion` 为空 |
+
+版本比较使用 `github.com/Masterminds/semver/v3`。
+
+### 检测缓存
+
+缓存基于 `last_checked_at`（每次实际检测后更新）：
+
+1. 读取 `check_cache_minutes`
+2. `last_checked_at` 距现在 ≤ 缓存时间 → 跳过检测，返回上次结果
+3. 超时 → 执行完整检测，更新 `last_checked_at`
+
+检测失败（网络错误等）不更新 `last_checked_at`，允许立即重试。
+版本历史 `detected_at` 只在首次发现该版本时设置，不随检测更新。
+
+### 浏览器头透传
+
+前台点击「检测」时，前端 `fetch` 请求自动携带浏览器原生 User-Agent。后端 controller 读取 `r.Header` 中的 `User-Agent`、`Accept`、`Accept-Language` 存入 context，`FetchHTTP` 透传到外部请求。定时器触发的自动检测不受影响，使用默认值。
+
+### 定时检测
+
+- 启动后每 `check_interval_minutes` 执行一次全量检测
+- 启动时立即执行一次
+- 后台独立 goroutine
+- agent 类型不参与定时检测，由外部 agent 定时上报
+
+## 前端路由
+
+| 路径 | 页面 |
+|------|------|
+| `/` | 仪表盘 |
+| `/settings` | 基本设置 |
+| `/settings/notify` | 通知设置 |
+| `/software/new` | 新增软件 |
+| `/software/:id/edit` | 编辑软件 |
+| `/software/:id/history` | 版本历史 |
+
 ## 核心约定
 
 - controller 只做参数校验+调用 service+写响应，不放业务逻辑
 - service 不依赖 `http.Request`/`ResponseWriter`，纯 Go
 - 全局配置（settings、token）在 service 内部直接从 `dao.GetSettings()` 取，不要从 controller 传进来
 - 前端 `check_config`、`current_version_config`、`notify_config` 在 `client.ts` 收发时自动做 JSON 对象↔字符串转换
-- 认证仅 `DRETION_ADMIN_TOKEN` 一个环境变量，启动时未设置拒绝启动
 - Login 接口不校验密码，直接返回静态 token
 - `FetchHTTP` 透传浏览器 `User-Agent`、`Accept`、`Accept-Language`（从 context 读取）
 - 提取方式分三种（regex/pipe/none），通用 `service.ExtractVersion()` 实现
@@ -61,3 +266,38 @@ web/src/
 - SQLite 用 `modernc.org/sqlite`，纯 Go 无 cgo
 - **不要硬编码浏览器头**，从请求上下文透传实时值
 - **不要设置 `Accept-Encoding: br`**，Go 标准库不处理 brotli，会导致乱码
+
+## 技术栈
+
+后端：
+
+| 用途 | 选型 |
+|------|------|
+| HTTP 框架 | chi |
+| 数据库 | SQLite (modernc.org/sqlite) |
+| JSONPath | oliveagle/jsonpath |
+| CSS 选择器 | PuerkitoBio/goquery |
+| 版本比较 | Masterminds/semver/v3 |
+| 定时调度 | robfig/cron/v3 |
+
+前端：
+
+| 用途 | 选型 |
+|------|------|
+| 框架 | React 18 + TypeScript |
+| 构建 | Vite |
+| 路由 | React Router v7 |
+| 组件库 | shadcn/ui |
+| 样式 | Tailwind CSS |
+
+## 前端布局与交互
+
+- 未登录时任何路径显示登录页（AuthGuard）
+- 顶栏 56px：左 dretion 标识，右导航（仪表盘 / 基本设置 / 通知设置 / 退出）
+- 内容区 `max-width: 1200px` 水平居中
+- 登录页居中表单，max-width 380px
+- 表单使用水平 label-input 布局（label 120px 右对齐，`items-start` + `pt-2`）
+- 仪表盘表格列：名称 / 版本状态（current → latest）/ 状态标签 / 操作（检测 | 历史 | 编辑 | 删除）
+- 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
+- agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令
+- 通知设置（ntfy/Gotify/Email SMTP）暂未连线
