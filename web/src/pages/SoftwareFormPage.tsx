@@ -742,27 +742,6 @@ export default function SoftwareFormPage() {
               testResult={form.current_version_test_result}
               onTest={handleCurrentVersionExtractionTest}
               prompt={buildPrompt({
-                extractMode: form.check_extract_mode,
-                extractRegex: form.check_extract_regex,
-                extractPipe: form.check_extract_pipe,
-                sampleOutput: form.check_sample_output,
-              })}
-            />
-          )}
-
-          {(form.current_version_type === 'api' || form.current_version_type === 'html_scrape') && (
-            <ExtractModeSection
-              extractMode={form.current_version_extract_mode}
-              onExtractModeChange={(v) => set({ current_version_extract_mode: v, current_version_test_result: '' })}
-              extractRegex={form.current_version_extract_regex}
-              onExtractRegexChange={(v) => set({ current_version_extract_regex: v })}
-              extractPipe={form.current_version_extract_pipe}
-              onExtractPipeChange={(v) => set({ current_version_extract_pipe: v })}
-              sampleOutput={form.current_version_sample_output}
-              onSampleOutputChange={(v) => set({ current_version_sample_output: v, current_version_test_result: '' })}
-              testResult={form.current_version_test_result}
-              onTest={handleCurrentVersionExtractionTest}
-              prompt={buildPrompt({
                 extractMode: form.current_version_extract_mode,
                 extractRegex: form.current_version_extract_regex,
                 extractPipe: form.current_version_extract_pipe,
