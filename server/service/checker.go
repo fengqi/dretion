@@ -72,25 +72,31 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 		return "", fmt.Errorf("API 请求失败: %w", err)
 	}
 
+	text := string(respBody)
+	if cfg.Expression != "" || cfg.ExtractMode == "" {
+		expression := cfg.Expression
+		if expression == "" {
+			expression = "$.version"
+		}
+		var data interface{}
+		if err := json.Unmarshal(respBody, &data); err != nil {
+			if cfg.ExtractMode == "" {
+				return "", fmt.Errorf("解析 API 响应失败: %w", err)
+			}
+		} else {
+			text, _ = ExtractJSONPath(data, expression)
+		}
+	}
+
 	if cfg.ExtractMode != "" {
-		return ExtractVersion(string(respBody), ExtractConfig{
+		return ExtractVersion(text, ExtractConfig{
 			Mode:  cfg.ExtractMode,
 			Regex: cfg.ExtractRegex,
 			Pipe:  cfg.ExtractPipe,
 		})
 	}
 
-	var data interface{}
-	if err := json.Unmarshal(respBody, &data); err != nil {
-		return "", fmt.Errorf("解析 API 响应失败: %w", err)
-	}
-
-	expression := cfg.Expression
-	if expression == "" {
-		expression = "$.version"
-	}
-
-	return ExtractJSONPath(data, expression)
+	return text, nil
 }
 
 func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
@@ -112,13 +118,21 @@ func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
 		return "", fmt.Errorf("HTML 页面请求失败: %w", err)
 	}
 
+	text := string(respBody)
+	if cfg.Selector != "" {
+		text, err = ExtractCSSSelector(text, cfg.Selector)
+		if err != nil {
+			return "", err
+		}
+	}
+
 	if cfg.ExtractMode != "" {
-		return ExtractVersion(string(respBody), ExtractConfig{
+		return ExtractVersion(text, ExtractConfig{
 			Mode:  cfg.ExtractMode,
 			Regex: cfg.ExtractRegex,
 			Pipe:  cfg.ExtractPipe,
 		})
 	}
 
-	return ExtractCSSSelector(string(respBody), cfg.Selector)
+	return text, nil
 }
