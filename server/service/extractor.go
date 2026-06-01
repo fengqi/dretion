@@ -9,6 +9,9 @@ import (
 )
 
 func ExtractJSONPath(data interface{}, expression string) (string, error) {
+	if !strings.HasPrefix(expression, "$") {
+		expression = "$" + expression
+	}
 	v, err := jsonpath.JsonPathLookup(data, expression)
 	if err != nil {
 		return "", fmt.Errorf("JSONPath 提取失败: %w", err)
