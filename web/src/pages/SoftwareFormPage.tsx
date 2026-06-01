@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -14,21 +13,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { createSoftware, updateSoftware, getSoftware, getSettings, testAgentExtraction, checkPreview, SoftwareInput } from '@/api/client'
+import { ExtractModeSection } from '@/components/ExtractModeSection'
+import { AuthForm, SegmentControl, AuthConfig } from '@/components/AuthForm'
+import { createSoftware, updateSoftware, getSoftware, getSettings, testAgentExtraction, checkPreview, testExtraction, SoftwareInput } from '@/api/client'
 
 type CheckType = 'github_release' | 'api' | 'html_scrape'
 type VersionType = 'manual' | 'api' | 'html_scrape' | 'agent'
-type AuthType = 'none' | 'basic' | 'bearer' | 'header'
 type ExtractMode = 'regex' | 'pipe' | 'none'
-
-interface AuthConfig {
-  type: AuthType
-  username?: string
-  password?: string
-  token?: string
-  key?: string
-  value?: string
-}
 
 interface FormState {
   name: string
@@ -54,6 +45,11 @@ interface FormState {
   current_version_body: string
   current_version_selector: string
   current_version_auth: AuthConfig
+  current_version_extract_mode: ExtractMode
+  current_version_extract_regex: string
+  current_version_extract_pipe: string
+  current_version_sample_output: string
+  current_version_test_result: string
   agent_command: string
   agent_output_source: string
   agent_extract_mode: ExtractMode
@@ -89,6 +85,11 @@ const emptyForm: FormState = {
   current_version_body: '',
   current_version_selector: '',
   current_version_auth: { ...emptyAuth },
+  current_version_extract_mode: 'none',
+  current_version_extract_regex: '',
+  current_version_extract_pipe: '',
+  current_version_sample_output: '',
+  current_version_test_result: '',
   agent_command: '',
   agent_output_source: 'combined',
   agent_extract_mode: 'none',
@@ -104,22 +105,23 @@ function parseGitHubRepo(url: string): string {
 }
 
 function buildCheckConfig(form: FormState): Record<string, unknown> {
+  const base: Record<string, unknown> = {}
   if (form.check_type === 'github_release') {
-    return { repo: form.check_repo, expression: form.check_expression || undefined }
-  }
-  const base: Record<string, unknown> = {
-    url: form.check_url,
-    method: form.check_method,
-    expression: form.check_expression || undefined,
-  }
-  if (form.check_type === 'html_scrape') {
-    base.selector = form.check_selector
-  }
-  if (form.check_body && ['POST', 'PUT', 'PATCH'].includes(form.check_method)) {
-    base.body = form.check_body
-  }
-  if (form.check_auth.type !== 'none') {
-    base.auth = form.check_auth
+    base.repo = form.check_repo
+    base.expression = form.check_expression || undefined
+  } else {
+    base.url = form.check_url
+    base.method = form.check_method
+    base.expression = form.check_expression || undefined
+    if (form.check_type === 'html_scrape') {
+      base.selector = form.check_selector
+    }
+    if (form.check_body && ['POST', 'PUT', 'PATCH'].includes(form.check_method)) {
+      base.body = form.check_body
+    }
+    if (form.check_auth.type !== 'none') {
+      base.auth = form.check_auth
+    }
   }
   if (form.check_extract_mode !== 'none') {
     base.extract_mode = form.check_extract_mode
@@ -155,110 +157,12 @@ function buildCurrentVersionConfig(form: FormState): Record<string, unknown> | n
   if (form.current_version_auth.type !== 'none') {
     base.auth = form.current_version_auth
   }
+  if (form.current_version_extract_mode !== 'none') {
+    base.extract_mode = form.current_version_extract_mode
+    if (form.current_version_extract_regex) base.extract_regex = form.current_version_extract_regex
+    if (form.current_version_extract_pipe) base.extract_pipe = form.current_version_extract_pipe
+  }
   return base
-}
-
-function SegmentControl<T extends string>({
-  value,
-  onChange,
-  options,
-}: {
-  value: T
-  onChange: (v: T) => void
-  options: { value: T; label: string }[]
-}) {
-  return (
-    <div className="inline-flex rounded-md border overflow-hidden">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          className={`px-3 py-1.5 text-sm transition-colors ${
-            value === opt.value
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-background text-muted-foreground hover:bg-accent'
-          }`}
-          onClick={() => onChange(opt.value)}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function AuthForm({
-  auth,
-  onChange,
-}: {
-  auth: AuthConfig
-  onChange: (a: AuthConfig) => void
-}) {
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <SegmentControl
-          value={auth.type}
-          onChange={(type) => onChange({ ...auth, type })}
-          options={[
-            { value: 'none' as AuthType, label: '无' },
-            { value: 'basic' as AuthType, label: 'Basic' },
-            { value: 'bearer' as AuthType, label: 'Bearer' },
-            { value: 'header' as AuthType, label: 'Header' },
-          ]}
-        />
-      </div>
-
-      {auth.type === 'basic' && (
-        <div className="flex items-center gap-4">
-          <Label className="w-[80px] text-right text-sm shrink-0">用户名</Label>
-          <Input
-            value={auth.username || ''}
-            onChange={(e) => onChange({ ...auth, username: e.target.value })}
-            className="flex-1"
-          />
-          <Input
-            value={auth.password || ''}
-            onChange={(e) => onChange({ ...auth, password: e.target.value })}
-            placeholder="密码"
-            type="password"
-            className="flex-1"
-          />
-        </div>
-      )}
-
-      {auth.type === 'bearer' && (
-        <div className="flex items-center gap-2">
-          <Label className="w-[80px] text-right text-sm shrink-0">Token</Label>
-          <Input
-            value={auth.token || ''}
-            onChange={(e) => onChange({ ...auth, token: e.target.value })}
-            type="password"
-            className="flex-1"
-          />
-        </div>
-      )}
-
-      {auth.type === 'header' && (
-        <div className="flex items-center gap-4">
-          <Label className="w-[80px] text-right text-sm shrink-0">Header</Label>
-          <Input
-            value={auth.key || ''}
-            onChange={(e) => onChange({ ...auth, key: e.target.value })}
-            placeholder="Key"
-            className="flex-1"
-          />
-          <Input
-            value={auth.value || ''}
-            onChange={(e) => onChange({ ...auth, value: e.target.value })}
-            placeholder="Value"
-            type="password"
-            className="flex-1"
-          />
-        </div>
-      )}
-    </div>
-  )
 }
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -308,6 +212,11 @@ export default function SoftwareFormPage() {
           current_version_body: (cvConfig.body as string) || '',
           current_version_selector: (cvConfig.selector as string) || '',
           current_version_auth: (cvConfig.auth as AuthConfig) || { ...emptyAuth },
+          current_version_extract_mode: (cvConfig.extract_mode as ExtractMode) || 'none',
+          current_version_extract_regex: (cvConfig.extract_regex as string) || '',
+          current_version_extract_pipe: (cvConfig.extract_pipe as string) || '',
+          current_version_sample_output: '',
+          current_version_test_result: '',
           agent_command: (cvConfig.command as string) || '',
           agent_output_source: (cvConfig.output_source as string) || 'combined',
           agent_extract_mode: (cvConfig.extract_mode as ExtractMode) || 'none',
@@ -420,17 +329,24 @@ export default function SoftwareFormPage() {
   }
 
   const handleCheckTestExtraction = async () => {
-    if (!form.check_url.trim()) {
+    if (form.check_type === 'github_release' && !form.check_repo.trim()) {
+      toast({ variant: 'destructive', title: '请先填写仓库地址' })
+      return
+    }
+    if (form.check_type !== 'github_release' && !form.check_url.trim()) {
       toast({ variant: 'destructive', title: '请先填写 API URL 或页面 URL' })
       return
     }
     try {
-      const checkConfig: Record<string, unknown> = {
-        url: form.check_url,
-        method: form.check_method,
+      const checkConfig: Record<string, unknown> = {}
+      if (form.check_type === 'github_release') {
+        checkConfig.repo = form.check_repo
+      } else {
+        checkConfig.url = form.check_url
+        checkConfig.method = form.check_method
+        if (form.check_body) checkConfig.body = form.check_body
+        if (form.check_auth.type !== 'none') checkConfig.auth = form.check_auth
       }
-      if (form.check_body) checkConfig.body = form.check_body
-      if (form.check_auth.type !== 'none') checkConfig.auth = form.check_auth
       if (form.check_extract_regex) checkConfig.extract_regex = form.check_extract_regex
       if (form.check_extract_pipe) checkConfig.extract_pipe = form.check_extract_pipe
 
@@ -445,47 +361,73 @@ export default function SoftwareFormPage() {
     }
   }
 
+  const handleCurrentVersionExtractionTest = async () => {
+    if (!form.current_version_sample_output.trim()) {
+      toast({ variant: 'destructive', title: '请先填写输出示例' })
+      return
+    }
+    if (form.current_version_extract_mode === 'regex' && form.current_version_extract_regex) {
+      try {
+        const re = new RegExp(form.current_version_extract_regex)
+        const m = re.exec(form.current_version_sample_output)
+        set({ current_version_test_result: m ? (m[1] || m[0]).trim() : '(无匹配)' })
+      } catch {
+        set({ current_version_test_result: '(正则无效)' })
+      }
+      return
+    }
+    if (form.current_version_extract_mode === 'none') {
+      set({ current_version_test_result: form.current_version_sample_output.trim() })
+      return
+    }
+    try {
+      const res = await testExtraction({
+        raw_output: form.current_version_sample_output,
+        extract_mode: form.current_version_extract_mode,
+        extract_regex: form.current_version_extract_regex || undefined,
+        extract_pipe: form.current_version_extract_pipe || undefined,
+      })
+      set({ current_version_test_result: res.result || res.error || '(提取失败)' })
+    } catch {
+      set({ current_version_test_result: '(请求失败)' })
+    }
+  }
+
   const modeLabel = { regex: '正则提取', pipe: 'Shell 管道', none: '无需提取' } as const
 
-  const buildAIPrompt = () => {
+  const buildPrompt = (opts: {
+    extractMode: ExtractMode
+    extractRegex: string
+    extractPipe: string
+    sampleOutput: string
+    command?: string
+    outputSource?: string
+  }) => {
     const lines: string[] = [
       `软件: ${form.name || '(未填写)'}`,
       `官网: ${form.website || '(未设置)'}`,
+      `提取方式: ${modeLabel[opts.extractMode]}`,
     ]
-    if (form.current_version_type === 'agent') {
-      lines.push(
-        `检测命令: ${form.agent_command || '(未设置)'}`,
-        `输出来源: ${form.agent_output_source}`,
-        `提取方式: ${modeLabel[form.agent_extract_mode]}`,
-      )
-      if (form.agent_extract_regex) lines.push(`当前正则: ${form.agent_extract_regex}`)
-      if (form.agent_extract_pipe) lines.push(`当前管道: ${form.agent_extract_pipe}`)
-    }
-    if (form.agent_sample_output) {
-      lines.push(`样本输出:`, form.agent_sample_output)
+    if (opts.command) lines.push(`检测命令: ${opts.command}`)
+    if (opts.outputSource) lines.push(`输出来源: ${opts.outputSource}`)
+    if (opts.extractRegex) lines.push(`当前正则: ${opts.extractRegex}`)
+    if (opts.extractPipe) lines.push(`当前管道: ${opts.extractPipe}`)
+    if (opts.sampleOutput) {
+      lines.push(`样本输出:`, opts.sampleOutput)
     }
     lines.push(
       '',
       '---',
-      `请根据以上信息，写一个提取版本号的${form.agent_extract_mode === 'regex' ? '正则表达式' : form.agent_extract_mode === 'pipe' ? 'shell 管道命令' : '方法'}。`,
+      `请根据以上信息，写一个提取版本号的${opts.extractMode === 'regex' ? '正则表达式' : opts.extractMode === 'pipe' ? 'shell 管道命令' : '方法'}。`,
       '要求：输出纯版本号，不要多余内容。',
     )
-    if (form.agent_extract_mode === 'pipe') {
+    if (opts.extractMode === 'pipe') {
       lines.push('兼容 Alpine/BusyBox shell，不使用 grep -P，只返回一行命令。')
     }
-    if (form.agent_extract_mode === 'regex') {
+    if (opts.extractMode === 'regex') {
       lines.push('只返回一行正则，不含命令前缀。')
     }
     return lines.join('\n')
-  }
-
-  const copyAIPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(buildAIPrompt())
-      toast({ title: 'AI 提示词已复制' })
-    } catch {
-      toast({ variant: 'destructive', title: '复制失败' })
-    }
   }
 
   const detectedScriptPreview = () => {
@@ -658,60 +600,25 @@ export default function SoftwareFormPage() {
             </>
           )}
 
-          {(form.check_type === 'api' || form.check_type === 'html_scrape') && (
-            <>
-              <FormRow label="提取方式">
-                <SegmentControl
-                  value={form.check_extract_mode}
-                  onChange={(v) => set({ check_extract_mode: v as ExtractMode, check_test_result: '' })}
-                  options={[
-                    { value: 'none' as ExtractMode, label: '无需提取' },
-                    { value: 'pipe' as ExtractMode, label: 'Shell 管道' },
-                    { value: 'regex' as ExtractMode, label: '正则提取' },
-                  ]}
-                />
-              </FormRow>
-              {form.check_extract_mode === 'regex' && (
-                <FormRow label="提取规则">
-                  <Input
-                    value={form.check_extract_regex}
-                    onChange={(e) => set({ check_extract_regex: e.target.value })}
-                    placeholder="nginx/([\d.]+)"
-                  />
-                </FormRow>
-              )}
-              {form.check_extract_mode === 'pipe' && (
-                <FormRow label="提取管道">
-                  <Input
-                    value={form.check_extract_pipe}
-                    onChange={(e) => set({ check_extract_pipe: e.target.value })}
-                    placeholder="grep -oP 'nginx/\K[\d.]+'"
-                  />
-                </FormRow>
-              )}
-              <div className="border rounded-md p-4 space-y-3">
-                <p className="text-sm font-medium text-muted-foreground">提取测试</p>
-                <FormRow label="输出示例">
-                  <Textarea
-                    value={form.check_sample_output}
-                    onChange={(e) => set({ check_sample_output: e.target.value, check_test_result: '' })}
-                    placeholder="nginx version: nginx/1.24.0"
-                    className="min-h-[60px]"
-                  />
-                </FormRow>
-                <div className="flex items-start gap-3">
-                  <Label className="w-[120px] text-right text-sm shrink-0 pt-2">提取结果</Label>
-                  <div className="flex-1 flex items-center gap-3">
-                    <code className="text-sm bg-muted px-2 py-1 rounded min-w-[60px]">
-                      {form.check_test_result || '(等待测试)'}
-                    </code>
-                    <Button type="button" variant="outline" size="sm" onClick={handleCheckTestExtraction}>
-                      测试提取
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </>
+          {(form.check_type === 'github_release' || form.check_type === 'api' || form.check_type === 'html_scrape') && (
+            <ExtractModeSection
+              extractMode={form.check_extract_mode}
+              onExtractModeChange={(v) => set({ check_extract_mode: v, check_test_result: '' })}
+              extractRegex={form.check_extract_regex}
+              onExtractRegexChange={(v) => set({ check_extract_regex: v })}
+              extractPipe={form.check_extract_pipe}
+              onExtractPipeChange={(v) => set({ check_extract_pipe: v })}
+              sampleOutput={form.check_sample_output}
+              onSampleOutputChange={(v) => set({ check_sample_output: v, check_test_result: '' })}
+              testResult={form.check_test_result}
+              onTest={handleCheckTestExtraction}
+              prompt={buildPrompt({
+                extractMode: form.check_extract_mode,
+                extractRegex: form.check_extract_regex,
+                extractPipe: form.check_extract_pipe,
+                sampleOutput: form.check_sample_output,
+              })}
+            />
           )}
         </CardContent>
       </Card>
@@ -728,7 +635,7 @@ export default function SoftwareFormPage() {
               onChange={(v) => set({ current_version_type: v })}
               options={[
                 { value: 'manual' as VersionType, label: '手动填写' },
-                { value: 'api' as VersionType, label: 'API 获取' },
+                { value: 'api' as VersionType, label: 'HTTP API' },
                 { value: 'html_scrape' as VersionType, label: 'HTML 抓取' },
                 { value: 'agent' as VersionType, label: '自动上报' },
               ]}
@@ -822,6 +729,48 @@ export default function SoftwareFormPage() {
             </>
           )}
 
+          {(form.current_version_type === 'api' || form.current_version_type === 'html_scrape') && (
+            <ExtractModeSection
+              extractMode={form.current_version_extract_mode}
+              onExtractModeChange={(v) => set({ current_version_extract_mode: v, current_version_test_result: '' })}
+              extractRegex={form.current_version_extract_regex}
+              onExtractRegexChange={(v) => set({ current_version_extract_regex: v })}
+              extractPipe={form.current_version_extract_pipe}
+              onExtractPipeChange={(v) => set({ current_version_extract_pipe: v })}
+              sampleOutput={form.current_version_sample_output}
+              onSampleOutputChange={(v) => set({ current_version_sample_output: v, current_version_test_result: '' })}
+              testResult={form.current_version_test_result}
+              onTest={handleCurrentVersionExtractionTest}
+              prompt={buildPrompt({
+                extractMode: form.check_extract_mode,
+                extractRegex: form.check_extract_regex,
+                extractPipe: form.check_extract_pipe,
+                sampleOutput: form.check_sample_output,
+              })}
+            />
+          )}
+
+          {(form.current_version_type === 'api' || form.current_version_type === 'html_scrape') && (
+            <ExtractModeSection
+              extractMode={form.current_version_extract_mode}
+              onExtractModeChange={(v) => set({ current_version_extract_mode: v, current_version_test_result: '' })}
+              extractRegex={form.current_version_extract_regex}
+              onExtractRegexChange={(v) => set({ current_version_extract_regex: v })}
+              extractPipe={form.current_version_extract_pipe}
+              onExtractPipeChange={(v) => set({ current_version_extract_pipe: v })}
+              sampleOutput={form.current_version_sample_output}
+              onSampleOutputChange={(v) => set({ current_version_sample_output: v, current_version_test_result: '' })}
+              testResult={form.current_version_test_result}
+              onTest={handleCurrentVersionExtractionTest}
+              prompt={buildPrompt({
+                extractMode: form.current_version_extract_mode,
+                extractRegex: form.current_version_extract_regex,
+                extractPipe: form.current_version_extract_pipe,
+                sampleOutput: form.current_version_sample_output,
+              })}
+            />
+          )}
+
           {form.current_version_type === 'agent' && (
             <>
               <FormRow label="检测命令">
@@ -830,6 +779,11 @@ export default function SoftwareFormPage() {
                   onChange={(e) => set({ agent_command: e.target.value })}
                   placeholder="/usr/sbin/nginx -v"
                 />
+              </FormRow>
+              <FormRow label="检测命令预览">
+                <code className="text-xs bg-muted px-2 py-1 rounded break-all">
+                  {detectedScriptPreview() || '(未填写)'}
+                </code>
               </FormRow>
               <FormRow label="输出来源">
                 <Select value={form.agent_output_source} onValueChange={(v) => set({ agent_output_source: v })}>
@@ -843,81 +797,26 @@ export default function SoftwareFormPage() {
                   </SelectContent>
                 </Select>
               </FormRow>
-              <FormRow label="提取方式">
-                <SegmentControl
-                  value={form.agent_extract_mode}
-                  onChange={(v) => set({ agent_extract_mode: v, agent_test_result: '' })}
-                  options={[
-                    { value: 'none' as ExtractMode, label: '无需提取' },
-                    { value: 'pipe' as ExtractMode, label: 'Shell 管道' },
-                    { value: 'regex' as ExtractMode, label: '正则提取' },
-                  ]}
-                />
-              </FormRow>
-              {form.agent_extract_mode === 'regex' && (
-                <FormRow label="提取规则">
-                  <Input
-                    value={form.agent_extract_regex}
-                    onChange={(e) => set({ agent_extract_regex: e.target.value })}
-                    placeholder="nginx/([\d.]+)"
-                  />
-                </FormRow>
-              )}
-              {form.agent_extract_mode === 'pipe' && (
-                <FormRow label="提取管道">
-                  <Input
-                    value={form.agent_extract_pipe}
-                    onChange={(e) => set({ agent_extract_pipe: e.target.value })}
-                    placeholder="grep -oP 'nginx/\K[\d.]+'"
-                  />
-                </FormRow>
-              )}
-              <FormRow label="检测命令预览">
-                <code className="text-xs bg-muted px-2 py-1 rounded break-all">
-                  {detectedScriptPreview() || '(未填写)'}
-                </code>
-              </FormRow>
-
-              {/* 提取测试 */}
-              <div className="border rounded-md p-4 space-y-3">
-                <p className="text-sm font-medium text-muted-foreground">提取测试</p>
-                <FormRow label="输出示例">
-                  <Textarea
-                    value={form.agent_sample_output}
-                    onChange={(e) => set({ agent_sample_output: e.target.value, agent_test_result: '' })}
-                    placeholder="nginx version: nginx/1.24.0"
-                    className="min-h-[60px]"
-                  />
-                </FormRow>
-                <div className="flex items-start gap-3">
-                  <Label className="w-[120px] text-right text-sm shrink-0 pt-2">提取结果</Label>
-                  <div className="flex-1 flex items-center gap-3">
-                    <code className="text-sm bg-muted px-2 py-1 rounded min-w-[60px]">
-                      {form.agent_test_result || '(等待测试)'}
-                    </code>
-                    <Button type="button" variant="outline" size="sm" onClick={handleTestExtraction}>
-                      测试提取
-                    </Button>
-                  </div>
-                </div>
-
-                <FormRow label="AI 提示词">
-                  <div className="relative">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="absolute top-2 right-2 z-10"
-                      onClick={copyAIPrompt}
-                    >
-                      复制
-                    </Button>
-                    <pre className="text-xs bg-muted p-3 rounded overflow-x-auto max-h-[200px] overflow-y-auto whitespace-pre-wrap pr-16">
-                      {buildAIPrompt() || '(请输入软件信息后自动生成)'}
-                    </pre>
-                  </div>
-                </FormRow>
-              </div>
+              <ExtractModeSection
+                extractMode={form.agent_extract_mode}
+                onExtractModeChange={(v) => set({ agent_extract_mode: v, agent_test_result: '' })}
+                extractRegex={form.agent_extract_regex}
+                onExtractRegexChange={(v) => set({ agent_extract_regex: v })}
+                extractPipe={form.agent_extract_pipe}
+                onExtractPipeChange={(v) => set({ agent_extract_pipe: v })}
+                sampleOutput={form.agent_sample_output}
+                onSampleOutputChange={(v) => set({ agent_sample_output: v, agent_test_result: '' })}
+                testResult={form.agent_test_result}
+                onTest={handleTestExtraction}
+                prompt={buildPrompt({
+                  extractMode: form.agent_extract_mode,
+                  extractRegex: form.agent_extract_regex,
+                  extractPipe: form.agent_extract_pipe,
+                  sampleOutput: form.agent_sample_output,
+                  command: form.agent_command,
+                  outputSource: form.agent_output_source,
+                })}
+              />
 
               {/* 安装命令 */}
               {isEdit && id && agentEndpoint && (() => {

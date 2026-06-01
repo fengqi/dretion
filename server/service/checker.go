@@ -54,14 +54,11 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 
 func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 	var cfg struct {
-		URL          string      `json:"url"`
-		Method       string      `json:"method"`
-		Expression   string      `json:"expression"`
-		Body         string      `json:"body"`
-		Auth         *AuthConfig `json:"auth"`
-		ExtractMode  string      `json:"extract_mode"`
-		ExtractRegex string      `json:"extract_regex"`
-		ExtractPipe  string      `json:"extract_pipe"`
+		URL        string      `json:"url"`
+		Method     string      `json:"method"`
+		Expression string      `json:"expression"`
+		Body       string      `json:"body"`
+		Auth       *AuthConfig `json:"auth"`
 	}
 	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
 		return "", fmt.Errorf("解析 API 配置失败: %w", err)
@@ -73,27 +70,15 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 	}
 
 	text := string(respBody)
-	if cfg.Expression != "" || cfg.ExtractMode == "" {
-		expression := cfg.Expression
-		if expression == "" {
-			expression = "$.version"
-		}
+	if cfg.Expression != "" {
 		var data interface{}
 		if err := json.Unmarshal(respBody, &data); err != nil {
-			if cfg.ExtractMode == "" {
-				return "", fmt.Errorf("解析 API 响应失败: %w", err)
-			}
-		} else {
-			text, _ = ExtractJSONPath(data, expression)
+			return "", fmt.Errorf("解析 API 响应失败: %w", err)
 		}
-	}
-
-	if cfg.ExtractMode != "" {
-		return ExtractVersion(text, ExtractConfig{
-			Mode:  cfg.ExtractMode,
-			Regex: cfg.ExtractRegex,
-			Pipe:  cfg.ExtractPipe,
-		})
+		text, err = ExtractJSONPath(data, cfg.Expression)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	return text, nil
@@ -101,13 +86,10 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 
 func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
 	var cfg struct {
-		URL          string      `json:"url"`
-		Method       string      `json:"method"`
-		Selector     string      `json:"selector"`
-		Auth         *AuthConfig `json:"auth"`
-		ExtractMode  string      `json:"extract_mode"`
-		ExtractRegex string      `json:"extract_regex"`
-		ExtractPipe  string      `json:"extract_pipe"`
+		URL      string      `json:"url"`
+		Method   string      `json:"method"`
+		Selector string      `json:"selector"`
+		Auth     *AuthConfig `json:"auth"`
 	}
 	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
 		return "", fmt.Errorf("解析 HTML 抓取配置失败: %w", err)
@@ -124,14 +106,6 @@ func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-	}
-
-	if cfg.ExtractMode != "" {
-		return ExtractVersion(text, ExtractConfig{
-			Mode:  cfg.ExtractMode,
-			Regex: cfg.ExtractRegex,
-			Pipe:  cfg.ExtractPipe,
-		})
 	}
 
 	return text, nil

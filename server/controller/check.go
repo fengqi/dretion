@@ -3,8 +3,10 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/fengqi/dretion/dao"
 	"github.com/fengqi/dretion/service"
@@ -55,24 +57,39 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var cfg struct {
-		URL    string            `json:"url"`
-		Method string            `json:"method"`
-		Body   string            `json:"body"`
-		Auth   *service.AuthConfig `json:"auth"`
-	}
-	if err := json.Unmarshal(req.CheckConfig, &cfg); err != nil {
-		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "check_config 格式无效")
-		return
-	}
-
-	method := cfg.Method
-	if method == "" {
-		method = "GET"
-	}
-
 	ctx := service.ContextWithBrowserHeaders(context.Background(), r.Header)
-	respBody, err := service.FetchHTTP(ctx, cfg.URL, method, cfg.Body, cfg.Auth, nil)
+	var respBody []byte
+	var fetchErr error
+
+	if req.CheckType == "github_release" {
+		var ghCfg struct {
+			Repo string `json:"repo"`
+		}
+		json.Unmarshal(req.CheckConfig, &ghCfg)
+		parts := strings.SplitN(ghCfg.Repo, "/", 2)
+		if len(parts) == 2 {
+			url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", ghCfg.Repo)
+			respBody, fetchErr = service.FetchHTTP(ctx, url, "GET", "", nil, nil)
+		} else {
+			fetchErr = fmt.Errorf("仓库格式无效: %s", ghCfg.Repo)
+		}
+	} else {
+		var cfg struct {
+			URL    string              `json:"url"`
+			Method string              `json:"method"`
+			Body   string              `json:"body"`
+			Auth   *service.AuthConfig `json:"auth"`
+		}
+		if err := json.Unmarshal(req.CheckConfig, &cfg); err != nil {
+			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "check_config 格式无效")
+			return
+		}
+		method := cfg.Method
+		if method == "" {
+			method = "GET"
+		}
+		respBody, fetchErr = service.FetchHTTP(ctx, cfg.URL, method, cfg.Body, cfg.Auth, nil)
+	}
 
 	raw := ""
 	if respBody != nil {
@@ -80,8 +97,8 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := map[string]string{"raw_output": raw}
-	if err != nil {
-		resp["error"] = err.Error()
+	if fetchErr != nil {
+		resp["error"] = fetchErr.Error()
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}

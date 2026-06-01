@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -11,6 +12,12 @@ import (
 )
 
 type CheckService struct{}
+
+type extractConfig struct {
+	ExtractMode  string `json:"extract_mode"`
+	ExtractRegex string `json:"extract_regex"`
+	ExtractPipe  string `json:"extract_pipe"`
+}
 
 type CheckResult struct {
 	SoftwareID     int64  `json:"software_id"`
@@ -117,27 +124,59 @@ func (s *CheckService) CheckAll(ctx context.Context) []*CheckResult {
 }
 
 func fetchLatestVersion(ctx context.Context, checkType, checkConfig string) (string, error) {
+	var raw string
+	var err error
 	switch checkType {
 	case "github_release":
-		return CheckGitHubRelease(ctx, checkConfig)
+		raw, err = CheckGitHubRelease(ctx, checkConfig)
 	case "api":
-		return CheckAPI(ctx, checkConfig)
+		raw, err = CheckAPI(ctx, checkConfig)
 	case "html_scrape":
-		return CheckHTMLScrape(ctx, checkConfig)
+		raw, err = CheckHTMLScrape(ctx, checkConfig)
 	default:
 		return "", fmt.Errorf("不支持的检测类型: %s", checkType)
 	}
+	if err != nil {
+		return "", err
+	}
+
+	var extractCfg extractConfig
+	if json.Unmarshal([]byte(checkConfig), &extractCfg) == nil && extractCfg.ExtractMode != "" {
+		return ExtractVersion(raw, ExtractConfig{
+			Mode:  extractCfg.ExtractMode,
+			Regex: extractCfg.ExtractRegex,
+			Pipe:  extractCfg.ExtractPipe,
+		})
+	}
+
+	return raw, nil
 }
 
 func fetchCurrentVersion(ctx context.Context, currentVersionType, currentVersionConfig string) (string, error) {
+	var raw string
+	var err error
 	switch currentVersionType {
 	case "api":
-		return CheckAPI(ctx, currentVersionConfig)
+		raw, err = CheckAPI(ctx, currentVersionConfig)
 	case "html_scrape":
-		return CheckHTMLScrape(ctx, currentVersionConfig)
+		raw, err = CheckHTMLScrape(ctx, currentVersionConfig)
 	case "agent":
 		return "", nil
 	default:
 		return "", fmt.Errorf("不支持的当前版本获取方式: %s", currentVersionType)
 	}
+	if err != nil {
+		return "", err
+	}
+
+	var extractCfg extractConfig
+	if json.Unmarshal([]byte(currentVersionConfig), &extractCfg) == nil && extractCfg.ExtractMode != "" {
+		return ExtractVersion(raw, ExtractConfig{
+			Mode:  extractCfg.ExtractMode,
+			Regex: extractCfg.ExtractRegex,
+			Pipe:  extractCfg.ExtractPipe,
+		})
+	}
+
+	return raw, nil
 }
