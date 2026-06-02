@@ -16,7 +16,6 @@ func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, ra
 		return "", "", fmt.Errorf("仓库格式无效: %s", cfg.Repo)
 	}
 
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", cfg.Repo)
 	headers := map[string]string{
 		"Accept":               "application/vnd.github+json",
 		"X-GitHub-Api-Version": "2022-11-28",
@@ -27,7 +26,15 @@ func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, ra
 		headers["Authorization"] = "Bearer " + settings.GitHubToken
 	}
 
+	// 先取 releases/latest；若仓库没有 release 则回退到 tags
+	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", cfg.Repo)
+	usingTags := false
 	respBody, err := FetchHTTP(ctx, url, "GET", "", nil, headers)
+	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+		usingTags = true
+		url = fmt.Sprintf("https://api.github.com/repos/%s/tags?per_page=1", cfg.Repo)
+		respBody, err = FetchHTTP(ctx, url, "GET", "", nil, headers)
+	}
 	if err != nil {
 		return "", "", fmt.Errorf("GitHub API 请求失败: %w", err)
 	}
@@ -41,7 +48,11 @@ func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, ra
 
 	expression := cfg.Expression
 	if expression == "" {
-		expression = "$.tag_name"
+		if usingTags {
+			expression = "$[0].name"
+		} else {
+			expression = "$.tag_name"
+		}
 	}
 
 	result, err = ExtractJSONPath(data, expression)
