@@ -41,7 +41,8 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 	settings, err := dao.GetSettings()
 	if err != nil {
 		log.Printf("[检测] 获取设置失败: %v", err)
-		return nil
+		result.Error = fmt.Sprintf("获取设置失败: %v", err)
+		return result
 	}
 
 	// 检测间隔

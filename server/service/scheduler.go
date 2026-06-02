@@ -46,11 +46,8 @@ func (s *Scheduler) Start() {
 		s.mu.Unlock()
 
 		ctx := context.Background()
-		if err := s.checkSvc.CheckAll(ctx); err != nil {
-			log.Printf("定时检测失败: %v", err)
-		} else {
-			log.Println("定时全量检测完成")
-		}
+		results := s.checkSvc.CheckAll(ctx)
+		log.Printf("定时全量检测完成，共 %d 条结果", len(results))
 	})
 	s.cron.Start()
 	log.Println("定时调度器已启动")
