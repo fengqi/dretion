@@ -68,22 +68,22 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 		cfg.ExtractMode = req.ExtractMode
 	}
 
-	var extracted, rawOutput string
+	var extracted string
 	var checkerErr error
 
 	switch req.CheckType {
 	case "github_release":
-		extracted, rawOutput, checkerErr = service.CheckGitHubRelease(ctx, &cfg)
+		extracted, _, checkerErr = service.CheckGitHubRelease(ctx, &cfg)
 	case "api":
-		extracted, rawOutput, checkerErr = service.CheckAPI(ctx, &cfg)
+		extracted, _, checkerErr = service.CheckAPI(ctx, &cfg)
 	case "html_scrape":
-		extracted, rawOutput, checkerErr = service.CheckHTMLScrape(ctx, &cfg)
+		extracted, _, checkerErr = service.CheckHTMLScrape(ctx, &cfg)
 	default:
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "不支持的检测类型")
 		return
 	}
 
-	resp := map[string]string{"raw_output": rawOutput}
+	resp := map[string]string{"raw_output": extracted}
 	if checkerErr != nil {
 		resp["error"] = checkerErr.Error()
 		writeJSON(w, http.StatusOK, resp)
