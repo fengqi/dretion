@@ -2,9 +2,9 @@ package dao
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/fengqi/dretion/model"
+	"github.com/spf13/cast"
 )
 
 func GetSettings() (*model.Settings, error) {
@@ -28,15 +28,13 @@ func GetSettings() (*model.Settings, error) {
 		}
 		switch key {
 		case "github_token":
-			if value != "" {
-				s.GitHubToken = &value
-			}
+			s.GitHubToken = value
 		case "check_interval_minutes":
-			if v, err := strconv.Atoi(value); err == nil {
+			if v, err := cast.ToIntE(value); err == nil {
 				s.CheckIntervalMinutes = v
 			}
 		case "check_cache_minutes":
-			if v, err := strconv.Atoi(value); err == nil {
+			if v, err := cast.ToIntE(value); err == nil {
 				s.CheckCacheMinutes = v
 			}
 		case "notify_config":
@@ -46,7 +44,7 @@ func GetSettings() (*model.Settings, error) {
 		case "agent_report_frequency":
 			s.AgentReportFrequency = value
 		case "page_size":
-			if v, err := strconv.Atoi(value); err == nil && v > 0 {
+			if v, err := cast.ToIntE(value); err == nil && v > 0 {
 				s.PageSize = v
 			}
 		}
@@ -66,17 +64,13 @@ func UpdateSettings(s *model.Settings) error {
 		tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)
 	}
 
-	token := ""
-	if s.GitHubToken != nil {
-		token = *s.GitHubToken
-	}
-	upsert("github_token", token)
-	upsert("check_interval_minutes", strconv.Itoa(s.CheckIntervalMinutes))
-	upsert("check_cache_minutes", strconv.Itoa(s.CheckCacheMinutes))
+	upsert("github_token", s.GitHubToken)
+	upsert("check_interval_minutes", cast.ToString(s.CheckIntervalMinutes))
+	upsert("check_cache_minutes", cast.ToString(s.CheckCacheMinutes))
 	upsert("notify_config", s.NotifyConfig)
 	upsert("agent_endpoint", s.AgentEndpoint)
 	upsert("agent_report_frequency", s.AgentReportFrequency)
-	upsert("page_size", strconv.Itoa(s.PageSize))
+	upsert("page_size", cast.ToString(s.PageSize))
 
 	return tx.Commit()
 }

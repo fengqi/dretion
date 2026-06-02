@@ -4,14 +4,15 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/fengqi/dretion/dao"
 	"github.com/fengqi/dretion/model"
 	"github.com/fengqi/dretion/service"
 	"github.com/go-chi/chi/v5"
+	"github.com/spf13/cast"
 )
 
 // agentShellTemplate 是 agent 脚本模板，嵌入时替换占位符
@@ -158,8 +159,8 @@ type agentFullConfig struct {
 
 // reportVersionRequest 是 report 接口的请求体
 type reportVersionRequest struct {
-	Version   *string `json:"version"`
-	RawOutput *string `json:"raw_output"`
+	Version   string `json:"version"`
+	RawOutput string `json:"raw_output"`
 }
 
 // extractTestRequest 是 extract-test 和 agent-script/test 的通用请求体
@@ -180,14 +181,14 @@ func (c *SoftwareController) List(w http.ResponseWriter, r *http.Request) {
 
 	page := 1
 	if p := r.URL.Query().Get("page"); p != "" {
-		if v, err := strconv.Atoi(p); err == nil && v > 0 {
+		if v, err := cast.ToIntE(p); err == nil && v > 0 {
 			page = v
 		}
 	}
 
 	pageSize := 10
 	if ps := r.URL.Query().Get("page_size"); ps != "" {
-		if v, err := strconv.Atoi(ps); err == nil && v > 0 {
+		if v, err := cast.ToIntE(ps); err == nil && v > 0 {
 			pageSize = v
 		}
 	} else if settings, err := dao.GetSettings(); err == nil && settings.PageSize > 0 {
@@ -212,9 +213,8 @@ func (c *SoftwareController) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *SoftwareController) Get(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -233,9 +233,8 @@ func (c *SoftwareController) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *SoftwareController) VersionHistory(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -288,15 +287,25 @@ func (c *SoftwareController) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *SoftwareController) Update(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
 
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
+		return
+	}
+
+	var rawFields map[string]interface{}
+	if err := json.Unmarshal(body, &rawFields); err != nil {
+		rawFields = nil
+	}
+
 	var req model.Software
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
 		return
 	}
@@ -318,23 +327,23 @@ func (c *SoftwareController) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.NotifyChannels == "" {
-		req.NotifyChannels = existing.NotifyChannels
-	}
-	if req.CurrentVersionType == "" {
-		req.CurrentVersionType = existing.CurrentVersionType
-	}
-	if req.CheckConfig == "" {
-		req.CheckConfig = existing.CheckConfig
-	}
-	if req.CurrentVersion == nil {
+	if _, ok := rawFields["current_version"]; !ok {
 		req.CurrentVersion = existing.CurrentVersion
 	}
-	if req.CurrentVersionConfig == nil && existing.CurrentVersionConfig != nil {
+	if _, ok := rawFields["current_version_config"]; !ok {
 		req.CurrentVersionConfig = existing.CurrentVersionConfig
 	}
-	if req.CurrentVersionConfig != nil && *req.CurrentVersionConfig == "" {
-		req.CurrentVersionConfig = nil
+	if _, ok := rawFields["website"]; !ok {
+		req.Website = existing.Website
+	}
+	if _, ok := rawFields["notify_channels"]; !ok {
+		req.NotifyChannels = existing.NotifyChannels
+	}
+	if _, ok := rawFields["current_version_type"]; !ok {
+		req.CurrentVersionType = existing.CurrentVersionType
+	}
+	if _, ok := rawFields["check_config"]; !ok {
+		req.CheckConfig = existing.CheckConfig
 	}
 
 	if err := dao.UpdateSoftware(&req); err != nil {
@@ -351,9 +360,8 @@ func (c *SoftwareController) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *SoftwareController) Delete(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -371,9 +379,8 @@ func (c *SoftwareController) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -385,20 +392,20 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 	}
 
 	version := ""
-	if req.Version != nil && *req.Version != "" {
-		version = *req.Version
-	} else if req.RawOutput != nil && *req.RawOutput != "" {
+	if req.Version != "" {
+		version = req.Version
+	} else if req.RawOutput != "" {
 		software, err := dao.GetSoftwareByID(id)
 		if err != nil || software == nil {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
 			return
 		}
 
-		version = strings.TrimSpace(*req.RawOutput)
-		if software.CurrentVersionConfig != nil && *software.CurrentVersionConfig != "" {
+		version = strings.TrimSpace(req.RawOutput)
+		if software.CurrentVersionConfig != "" {
 			var cfg service.ExtractConfig
-			if err := json.Unmarshal([]byte(*software.CurrentVersionConfig), &cfg); err == nil {
-				if v, err := service.ExtractVersion(*req.RawOutput, cfg); err == nil {
+			if err := json.Unmarshal([]byte(software.CurrentVersionConfig), &cfg); err == nil {
+				if v, err := service.ExtractVersion(req.RawOutput, cfg); err == nil {
 					version = v
 				}
 			}
@@ -426,9 +433,8 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 }
 
 func (c *SoftwareController) AgentShell(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -465,9 +471,8 @@ func (c *SoftwareController) AgentShell(w http.ResponseWriter, r *http.Request) 
 }
 
 func (c *SoftwareController) AgentScript(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -478,13 +483,13 @@ func (c *SoftwareController) AgentScript(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if software.CurrentVersionConfig == nil || *software.CurrentVersionConfig == "" {
+	if software.CurrentVersionConfig == "" {
 		writeError(w, http.StatusBadRequest, "NOT_AGENT", "该软件未配置为自动上报模式")
 		return
 	}
 
 	var cfg agentFullConfig
-	if err := json.Unmarshal([]byte(*software.CurrentVersionConfig), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(software.CurrentVersionConfig), &cfg); err != nil {
 		writeError(w, http.StatusInternalServerError, "INVALID_CONFIG", "配置格式错误")
 		return
 	}
@@ -635,9 +640,8 @@ func requestScheme(r *http.Request) string {
 }
 
 func (c *SoftwareController) InstallScript(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}

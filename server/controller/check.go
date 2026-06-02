@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/fengqi/dretion/dao"
 	"github.com/fengqi/dretion/service"
 	"github.com/go-chi/chi/v5"
+	"github.com/spf13/cast"
 )
 
 type CheckController struct {
@@ -18,9 +18,8 @@ type CheckController struct {
 }
 
 func (c *CheckController) CheckSingle(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
 		return
 	}
@@ -65,13 +64,16 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 		var ghCfg struct {
 			Repo string `json:"repo"`
 		}
-		json.Unmarshal(req.CheckConfig, &ghCfg)
-		parts := strings.SplitN(ghCfg.Repo, "/", 2)
-		if len(parts) == 2 {
-			url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", ghCfg.Repo)
-			respBody, fetchErr = service.FetchHTTP(ctx, url, "GET", "", nil, nil)
+		if err := json.Unmarshal(req.CheckConfig, &ghCfg); err != nil {
+			fetchErr = fmt.Errorf("check_config 格式无效: %w", err)
 		} else {
-			fetchErr = fmt.Errorf("仓库格式无效: %s", ghCfg.Repo)
+			parts := strings.SplitN(ghCfg.Repo, "/", 2)
+			if len(parts) == 2 {
+				url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", ghCfg.Repo)
+				respBody, fetchErr = service.FetchHTTP(ctx, url, "GET", "", nil, nil)
+			} else {
+				fetchErr = fmt.Errorf("仓库格式无效: %s", ghCfg.Repo)
+			}
 		}
 	} else {
 		var cfg struct {
@@ -108,16 +110,19 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 			ExtractRegex string `json:"extract_regex"`
 			ExtractPipe  string `json:"extract_pipe"`
 		}
-		json.Unmarshal(req.CheckConfig, &extractCfg)
-		if v, err := service.ExtractVersion(raw, service.ExtractConfig{
-			Mode:  req.ExtractMode,
-			Regex: extractCfg.ExtractRegex,
-			Pipe:  extractCfg.ExtractPipe,
-		}); err == nil {
-			resp["result"] = v
+		if err := json.Unmarshal(req.CheckConfig, &extractCfg); err == nil {
+			if v, err := service.ExtractVersion(raw, service.ExtractConfig{
+				Mode:  req.ExtractMode,
+				Regex: extractCfg.ExtractRegex,
+				Pipe:  extractCfg.ExtractPipe,
+			}); err == nil {
+				resp["result"] = v
+			} else {
+				resp["result"] = raw
+				resp["error"] = err.Error()
+			}
 		} else {
 			resp["result"] = raw
-			resp["error"] = err.Error()
 		}
 	} else {
 		resp["result"] = raw

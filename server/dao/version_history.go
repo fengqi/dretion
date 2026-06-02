@@ -2,6 +2,7 @@ package dao
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/fengqi/dretion/model"
@@ -46,7 +47,7 @@ func GetLatestVersionHistory(softwareID int64) (*model.VersionHistory, error) {
 
 	var vh model.VersionHistory
 	err := GetDB().QueryRow(query, softwareID).Scan(&vh.ID, &vh.SoftwareID, &vh.Version, &vh.DetectedAt, &vh.Source)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {

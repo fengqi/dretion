@@ -38,63 +38,63 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		Name:       software.Name,
 	}
 
-	settings, _ := dao.GetSettings()
+	settings, err := dao.GetSettings()
+	if err != nil {
+		log.Printf("[检测] 获取设置失败: %v", err)
+		return nil
+	}
 
-	// 缓存检查：取上次检测时间，在缓存时间内则直接返回
-	if settings != nil && settings.CheckCacheMinutes > 0 && software.LastCheckedAt != nil {
-		lastChecked, err := time.Parse(time.RFC3339, *software.LastCheckedAt)
-		if err == nil && time.Since(lastChecked) < time.Duration(settings.CheckCacheMinutes)*time.Minute {
-			result.Cached = true
-			// 返回最后一条版本历史记录的版本
-			if lastVh, _ := dao.GetLatestVersionHistory(software.ID); lastVh != nil {
-				result.LatestVersion = lastVh.Version
+	// 检测间隔
+	if settings.CheckCacheMinutes > 0 && software.LastCheckedAt != "" {
+		if software.CurrentVersion != "" && software.LatestVersion != "" {
+			lastChecked, err := time.Parse(time.RFC3339, software.LastCheckedAt)
+			if err != nil {
+				log.Printf("[检测 %s] 最后检测时间解析失败: %v", software.LastCheckedAt, err)
+			} else if time.Since(lastChecked) < time.Duration(settings.CheckCacheMinutes)*time.Minute {
+				result.Cached = true
+				result.LatestVersion = software.LatestVersion
+				result.CurrentVersion = software.CurrentVersion
+				return result
 			}
-			return result
 		}
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
 
+	// 最新版本
 	latestVersion, err := fetchLatestVersion(ctx, software.CheckType, software.CheckConfig)
 	if err != nil {
 		result.Error = err.Error()
 		log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
 		return result
 	}
-	latestVersion = CleanVersion(latestVersion)
-	result.LatestVersion = latestVersion
+	result.LatestVersion = CleanVersion(latestVersion)
 
-	if software.CurrentVersionType != "manual" && software.CurrentVersionConfig != nil && *software.CurrentVersionConfig != "" {
-		cv, cvErr := fetchCurrentVersion(ctx, software.CurrentVersionType, *software.CurrentVersionConfig)
-		if cvErr != nil {
-			log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
-		} else {
-			cv = CleanVersion(cv)
-			software.CurrentVersion = &cv
-			if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
-				log.Printf("[检测 %s] 更新当前版本失败: %v", software.Name, err)
+	// 当前版本
+	if software.CurrentVersionType != "manual" && software.CurrentVersionType != "agent" {
+		if software.CurrentVersionConfig != "" {
+			cv, cvErr := fetchCurrentVersion(ctx, software.CurrentVersionType, software.CurrentVersionConfig)
+			if cvErr != nil {
+				log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
+			} else {
+				software.CurrentVersion = CleanVersion(cv)
+				if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
+					log.Printf("[检测 %s] 更新当前版本失败: %v", software.Name, err)
+				}
 			}
 		}
 	}
+	result.CurrentVersion = software.CurrentVersion
 
-	currentStr := ""
-	if software.CurrentVersion != nil {
-		currentStr = *software.CurrentVersion
-	}
-	result.CurrentVersion = currentStr
-
-	// 只有最新版本相对历史记录发生变化时才写入
-	if latestVersion != "" {
-		lastVh, _ := dao.GetLatestVersionHistory(software.ID)
-		if lastVh == nil || lastVh.Version != latestVersion {
-			vh := &model.VersionHistory{
-				SoftwareID: software.ID,
-				Version:    latestVersion,
-				Source:     software.CheckType,
-			}
-			if _, err := dao.CreateVersionHistory(vh); err != nil {
-				log.Printf("[检测 %s] 写入版本历史失败: %v", software.Name, err)
-			}
+	// 只有最新版本相对当前记录发生变化时才写入
+	if latestVersion != "" && (software.LatestVersion == "" || software.LatestVersion != latestVersion) {
+		vh := &model.VersionHistory{
+			SoftwareID: software.ID,
+			Version:    latestVersion,
+			Source:     software.CheckType,
+		}
+		if _, err := dao.CreateVersionHistory(vh); err != nil {
+			log.Printf("[检测 %s] 写入版本历史失败: %v", software.Name, err)
 		}
 	}
 

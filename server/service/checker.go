@@ -30,8 +30,8 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 	}
 
 	settings, _ := dao.GetSettings()
-	if settings != nil && settings.GitHubToken != nil && *settings.GitHubToken != "" {
-		headers["Authorization"] = "Bearer " + *settings.GitHubToken
+	if settings != nil && settings.GitHubToken != "" {
+		headers["Authorization"] = "Bearer " + settings.GitHubToken
 	}
 
 	respBody, err := FetchHTTP(ctx, url, "GET", "", nil, headers)

@@ -4,6 +4,7 @@ server/dretion.db*
 dretion.db*
 web/dist/
 web/node_modules/
+deploy.sh
 
 # IDE
 .idea/

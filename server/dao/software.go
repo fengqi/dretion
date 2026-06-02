@@ -2,6 +2,7 @@ package dao
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/fengqi/dretion/model"
@@ -18,11 +19,11 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 
 	switch status {
 	case "outdated":
-		where += " AND latest_version IS NOT NULL AND current_version IS NOT NULL AND current_version != latest_version"
+		where += " AND latest_version != '' AND current_version != '' AND current_version != latest_version"
 	case "untracked":
-		where += " AND current_version IS NULL"
+		where += " AND (current_version IS NULL OR current_version = '')"
 	case "uptodate":
-		where += " AND current_version IS NOT NULL AND current_version = latest_version"
+		where += " AND current_version != '' AND current_version = latest_version"
 	}
 
 	offset := (page - 1) * pageSize
@@ -83,7 +84,7 @@ func GetSoftwareByID(id int64) (*model.Software, error) {
 		&s.LatestVersion, &s.LastCheckedAt, &s.LatestFoundAt,
 		&s.NotifyChannels, &enabled, &s.CreatedAt, &s.UpdatedAt,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
