@@ -110,28 +110,28 @@ export function ExtractModeSection({
           />
         </FormRow>
       )}
-      {extractMode !== 'none' && (
-        <div className="border rounded-md p-4 space-y-3">
-          <p className="text-sm font-medium text-muted-foreground">提取测试</p>
-          <FormRow label="输出示例">
-            <Textarea
-              value={sampleOutput}
-              onChange={(e) => onSampleOutputChange(e.target.value)}
-              placeholder="nginx version: nginx/1.24.0"
-              className="min-h-[60px]"
-            />
-          </FormRow>
-          <div className="flex items-start gap-3">
-            <Label className="w-[120px] text-right text-sm shrink-0 pt-2">提取结果</Label>
-            <div className="flex-1 flex items-center gap-3">
-              <code className="text-sm bg-muted px-2 py-1 rounded min-w-[60px]">
-                {testResult || '(等待测试)'}
-              </code>
-              <Button type="button" variant="outline" size="sm" onClick={onTest}>
-                测试提取
-              </Button>
-            </div>
+      <div className="border rounded-md p-4 space-y-3">
+        <p className="text-sm font-medium text-muted-foreground">提取测试</p>
+        <FormRow label="输出示例">
+          <Textarea
+            value={sampleOutput}
+            onChange={(e) => onSampleOutputChange(e.target.value)}
+            placeholder="nginx version: nginx/1.24.0"
+            className="min-h-[60px]"
+          />
+        </FormRow>
+        <div className="flex items-start gap-3">
+          <Label className="w-[120px] text-right text-sm shrink-0 pt-2">提取结果</Label>
+          <div className="flex-1 flex items-center gap-3">
+            <code className="text-sm bg-muted px-2 py-1 rounded min-w-[60px]">
+              {testResult || '(等待测试)'}
+            </code>
+            <Button type="button" variant="outline" size="sm" onClick={onTest}>
+              测试提取
+            </Button>
           </div>
+        </div>
+        {extractMode !== 'none' && (
           <FormRow label="AI 提示词">
             <div className="relative">
               <Button
@@ -148,8 +148,8 @@ export function ExtractModeSection({
               </pre>
             </div>
           </FormRow>
-        </div>
-      )}
+        )}
+      </div>
     </>
   )
 }
