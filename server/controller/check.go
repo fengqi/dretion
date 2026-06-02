@@ -3,11 +3,10 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/fengqi/dretion/dao"
+	"github.com/fengqi/dretion/model"
 	"github.com/fengqi/dretion/service"
 	"github.com/go-chi/chi/v5"
 	"github.com/spf13/cast"
@@ -57,75 +56,45 @@ func (c *CheckController) CheckPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := service.ContextWithBrowserHeaders(context.Background(), r.Header)
-	var respBody []byte
-	var fetchErr error
 
-	if req.CheckType == "github_release" {
-		var ghCfg struct {
-			Repo string `json:"repo"`
-		}
-		if err := json.Unmarshal(req.CheckConfig, &ghCfg); err != nil {
-			fetchErr = fmt.Errorf("check_config 格式无效: %w", err)
-		} else {
-			parts := strings.SplitN(ghCfg.Repo, "/", 2)
-			if len(parts) == 2 {
-				url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", ghCfg.Repo)
-				respBody, fetchErr = service.FetchHTTP(ctx, url, "GET", "", nil, nil)
-			} else {
-				fetchErr = fmt.Errorf("仓库格式无效: %s", ghCfg.Repo)
-			}
-		}
-	} else {
-		var cfg struct {
-			URL    string              `json:"url"`
-			Method string              `json:"method"`
-			Body   string              `json:"body"`
-			Auth   *service.AuthConfig `json:"auth"`
-		}
-		if err := json.Unmarshal(req.CheckConfig, &cfg); err != nil {
-			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "check_config 格式无效")
-			return
-		}
-		method := cfg.Method
-		if method == "" {
-			method = "GET"
-		}
-		respBody, fetchErr = service.FetchHTTP(ctx, cfg.URL, method, cfg.Body, cfg.Auth, nil)
+	var cfg model.CheckConfig
+	if err := json.Unmarshal(req.CheckConfig, &cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "check_config 格式无效")
+		return
 	}
 
-	raw := ""
-	if respBody != nil {
-		raw = string(respBody)
+	// 用请求中的 extract_mode 覆盖配置中的（前端分开传的）
+	if req.ExtractMode != "" {
+		cfg.ExtractMode = req.ExtractMode
 	}
 
-	resp := map[string]string{"raw_output": raw}
-	if fetchErr != nil {
-		resp["error"] = fetchErr.Error()
+	var extracted, rawOutput string
+	var checkerErr error
+
+	switch req.CheckType {
+	case "github_release":
+		extracted, rawOutput, checkerErr = service.CheckGitHubRelease(ctx, &cfg)
+	case "api":
+		extracted, rawOutput, checkerErr = service.CheckAPI(ctx, &cfg)
+	case "html_scrape":
+		extracted, rawOutput, checkerErr = service.CheckHTMLScrape(ctx, &cfg)
+	default:
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "不支持的检测类型")
+		return
+	}
+
+	resp := map[string]string{"raw_output": rawOutput}
+	if checkerErr != nil {
+		resp["error"] = checkerErr.Error()
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 
-	if req.ExtractMode != "" {
-		var extractCfg struct {
-			ExtractRegex string `json:"extract_regex"`
-			ExtractPipe  string `json:"extract_pipe"`
-		}
-		if err := json.Unmarshal(req.CheckConfig, &extractCfg); err == nil {
-			if v, err := service.ExtractVersion(raw, service.ExtractConfig{
-				Mode:  req.ExtractMode,
-				Regex: extractCfg.ExtractRegex,
-				Pipe:  extractCfg.ExtractPipe,
-			}); err == nil {
-				resp["result"] = v
-			} else {
-				resp["result"] = raw
-				resp["error"] = err.Error()
-			}
-		} else {
-			resp["result"] = raw
-		}
+	if v, err := service.ApplyExtractMode(extracted, cfg.ExtractMode, cfg.ExtractRegex, cfg.ExtractPipe); err != nil {
+		resp["result"] = extracted
+		resp["error"] = err.Error()
 	} else {
-		resp["result"] = raw
+		resp["result"] = v
 	}
 
 	writeJSON(w, http.StatusOK, resp)

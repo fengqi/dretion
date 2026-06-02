@@ -7,16 +7,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
-)
 
-type AuthConfig struct {
-	Type     string `json:"type"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	Token    string `json:"token,omitempty"`
-	Key      string `json:"key,omitempty"`
-	Value    string `json:"value,omitempty"`
-}
+	"github.com/fengqi/dretion/model"
+)
 
 type ctxKey string
 
@@ -33,7 +26,7 @@ func ContextWithBrowserHeaders(ctx context.Context, header http.Header) context.
 	return ctx
 }
 
-func FetchHTTP(ctx context.Context, url, method, body string, auth *AuthConfig, extraHeaders map[string]string) ([]byte, error) {
+func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthConfig, extraHeaders map[string]string) ([]byte, error) {
 	if method == "" {
 		method = "GET"
 	}

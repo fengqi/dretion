@@ -98,8 +98,9 @@ func CreateSoftware(s *model.Software) (int64, error) {
 	query := `INSERT INTO software_entries
 		(name, website, check_type, check_config,
 		 current_version, current_version_type, current_version_config,
+		 latest_version, last_checked_at, latest_found_at,
 		 enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+		VALUES (?, ?, ?, ?, ?, ?, ?, '', '', '', ?, datetime('now'), datetime('now'))`
 
 	enabled := 0
 	if s.Enabled {

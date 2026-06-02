@@ -385,16 +385,16 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	software, err := dao.GetSoftwareByID(id)
+	if err != nil || software == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
+		return
+	}
+
 	version := ""
 	if req.Version != "" {
 		version = req.Version
 	} else if req.RawOutput != "" {
-		software, err := dao.GetSoftwareByID(id)
-		if err != nil || software == nil {
-			writeError(w, http.StatusNotFound, "NOT_FOUND", "软件不存在")
-			return
-		}
-
 		version = strings.TrimSpace(req.RawOutput)
 		if software.CurrentVersionConfig != "" {
 			var cfg service.ExtractConfig
@@ -421,6 +421,14 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 			Version:    version,
 			Source:     "agent",
 		})
+	}
+
+	// agent 上报后通知推送：上报版本与已记录的 latest_version 不同时发送
+	if version != "" && software.LatestVersion != "" && version != software.LatestVersion {
+		settings, _ := dao.GetSettings()
+		if settings != nil && settings.NotifyChannel != "" {
+			service.SendSoftwareUpdateNotification(software.Name, version, software.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"version": version})

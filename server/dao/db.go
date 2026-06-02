@@ -57,7 +57,7 @@ func migrate() {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name TEXT NOT NULL,
 			website TEXT NOT NULL DEFAULT '',
-			check_type TEXT NOT NULL,
+			check_type TEXT NOT NULL DEFAULT '',
 			check_config TEXT NOT NULL DEFAULT '{}',
 			current_version TEXT NOT NULL DEFAULT '',
 			current_version_type TEXT NOT NULL DEFAULT 'manual',

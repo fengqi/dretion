@@ -7,41 +7,11 @@ import (
 	"log"
 	"net/http"
 	"strings"
+
+	"github.com/fengqi/dretion/model"
 )
 
-// NotifyChannelConfig 是从设置中解析出的各渠道通知配置。
-type NotifyChannelConfig struct {
-	Ntfy        *NtfyConfig        `json:"ntfy,omitempty"`
-	Gotify      *GotifyConfig      `json:"gotify,omitempty"`
-	Bark        *BarkConfig        `json:"bark,omitempty"`
-	ServerChan3 *ServerChan3Config `json:"serverchan3,omitempty"`
-}
-
-// NtfyConfig 对应 ntfy 推送配置，POST {server}/{topic}。
-type NtfyConfig struct {
-	Server string `json:"server"`
-	Topic  string `json:"topic"`
-}
-
-// GotifyConfig 对应 Gotify 推送配置，POST {server}/message?token={token}。
-type GotifyConfig struct {
-	Server string `json:"server"`
-	Token  string `json:"token"`
-}
-
-// BarkConfig 对应 Bark 批量推送配置，POST {server}/push。
-type BarkConfig struct {
-	Server     string   `json:"server"`
-	DeviceKeys []string `json:"device_keys"`
-}
-
-// ServerChan3Config 对应 Server酱³ 推送配置，POST https://{uid}.push.ft07.com/send/{sendkey}.send。
-type ServerChan3Config struct {
-	UID     string `json:"uid"`
-	SendKey string `json:"sendkey"`
-}
-
-func sendNtfy(cfg *NtfyConfig, title, message string) error {
+func sendNtfy(cfg *model.NtfyConfig, title, message string) error {
 	body, _ := json.Marshal(map[string]string{
 		"topic":   cfg.Topic,
 		"title":   title,
@@ -58,7 +28,7 @@ func sendNtfy(cfg *NtfyConfig, title, message string) error {
 	return nil
 }
 
-func sendGotify(cfg *GotifyConfig, title, message string) error {
+func sendGotify(cfg *model.GotifyConfig, title, message string) error {
 	url := strings.TrimRight(cfg.Server, "/") + "/message?token=" + cfg.Token
 	body, _ := json.Marshal(map[string]string{
 		"title":   title,
@@ -75,7 +45,7 @@ func sendGotify(cfg *GotifyConfig, title, message string) error {
 	return nil
 }
 
-func sendBark(cfg *BarkConfig, title, message string) error {
+func sendBark(cfg *model.BarkConfig, title, message string) error {
 	server := cfg.Server
 	if server == "" {
 		server = "https://api.day.app"
@@ -99,7 +69,7 @@ func sendBark(cfg *BarkConfig, title, message string) error {
 	return nil
 }
 
-func sendServerChan3(cfg *ServerChan3Config, title, message string) error {
+func sendServerChan3(cfg *model.ServerChan3Config, title, message string) error {
 	url := fmt.Sprintf("https://%s.push.ft07.com/send/%s.send", cfg.UID, cfg.SendKey)
 	payload := map[string]string{
 		"title": title,
@@ -126,7 +96,7 @@ func SendSoftwareUpdateNotification(softwareName, currentVersion, latestVersion 
 		return
 	}
 
-	var cfg NotifyChannelConfig
+	var cfg model.NotifyChannelConfig
 	if err := json.Unmarshal([]byte(notifyConfigStr), &cfg); err != nil {
 		log.Printf("[通知] 解析通知配置失败: %v", err)
 		return

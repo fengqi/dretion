@@ -13,12 +13,6 @@ import (
 
 type CheckService struct{}
 
-type extractConfig struct {
-	ExtractMode  string `json:"extract_mode"`
-	ExtractRegex string `json:"extract_regex"`
-	ExtractPipe  string `json:"extract_pipe"`
-}
-
 type CheckResult struct {
 	SoftwareID     int64  `json:"software_id"`
 	Name           string `json:"name"`
@@ -63,7 +57,14 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	// 最新版本
-	latestVersion, err := fetchLatestVersion(ctx, software.CheckType, software.CheckConfig)
+	var checkCfg model.CheckConfig
+	if software.CheckConfig != "" {
+		if err := json.Unmarshal([]byte(software.CheckConfig), &checkCfg); err != nil {
+			log.Printf("[检测 %s] 解析 check_config 失败: %v", software.Name, err)
+		}
+	}
+
+	latestVersion, err := fetchLatestVersion(ctx, software.CheckType, &checkCfg)
 	if err != nil {
 		result.Error = err.Error()
 		log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
@@ -74,7 +75,12 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 	// 当前版本
 	if software.CurrentVersionType != "manual" && software.CurrentVersionType != "agent" {
 		if software.CurrentVersionConfig != "" {
-			cv, cvErr := fetchCurrentVersion(ctx, software.CurrentVersionType, software.CurrentVersionConfig)
+			var curCfg model.CheckConfig
+			if err := json.Unmarshal([]byte(software.CurrentVersionConfig), &curCfg); err != nil {
+				log.Printf("[检测 %s] 解析 current_version_config 失败: %v", software.Name, err)
+			}
+
+			cv, cvErr := fetchCurrentVersion(ctx, software.CurrentVersionType, &curCfg)
 			if cvErr != nil {
 				log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
 			} else {
@@ -106,11 +112,6 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		log.Printf("[检测 %s] 更新检测时间失败: %v", software.Name, err)
 	}
 
-	// 通知推送：非缓存结果且最新版本与当前版本不同时发送
-	if !result.Cached && latestVersion != "" && software.CurrentVersion != "" && latestVersion != software.CurrentVersion && settings.NotifyChannel != "" {
-		SendSoftwareUpdateNotification(software.Name, software.CurrentVersion, latestVersion, settings.NotifyChannel, settings.NotifyConfig)
-	}
-
 	return result
 }
 
@@ -121,24 +122,40 @@ func (s *CheckService) CheckAll(ctx context.Context) []*CheckResult {
 		return nil
 	}
 
+	settings, err := dao.GetSettings()
+	if err != nil {
+		log.Printf("读取设置失败: %v", err)
+	}
+
 	results := make([]*CheckResult, 0, len(list))
 	for i := range list {
 		result := s.CheckSingle(ctx, &list[i])
 		results = append(results, result)
+
+		if settings != nil && !result.Cached && result.LatestVersion != "" && result.CurrentVersion != "" && result.LatestVersion != result.CurrentVersion && settings.NotifyChannel != "" {
+			SendSoftwareUpdateNotification(result.Name, result.CurrentVersion, result.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)
+		}
 	}
 	return results
 }
 
-func fetchLatestVersion(ctx context.Context, checkType, checkConfig string) (string, error) {
+func ApplyExtractMode(input string, mode, regex, pipe string) (string, error) {
+	if mode == "" {
+		return input, nil
+	}
+	return ExtractVersion(input, ExtractConfig{Mode: mode, Regex: regex, Pipe: pipe})
+}
+
+func fetchLatestVersion(ctx context.Context, checkType string, cfg *model.CheckConfig) (string, error) {
 	var raw string
 	var err error
 	switch checkType {
 	case "github_release":
-		raw, err = CheckGitHubRelease(ctx, checkConfig)
+		raw, _, err = CheckGitHubRelease(ctx, cfg)
 	case "api":
-		raw, err = CheckAPI(ctx, checkConfig)
+		raw, _, err = CheckAPI(ctx, cfg)
 	case "html_scrape":
-		raw, err = CheckHTMLScrape(ctx, checkConfig)
+		raw, _, err = CheckHTMLScrape(ctx, cfg)
 	default:
 		return "", fmt.Errorf("不支持的检测类型: %s", checkType)
 	}
@@ -146,26 +163,17 @@ func fetchLatestVersion(ctx context.Context, checkType, checkConfig string) (str
 		return "", err
 	}
 
-	var extractCfg extractConfig
-	if json.Unmarshal([]byte(checkConfig), &extractCfg) == nil && extractCfg.ExtractMode != "" {
-		return ExtractVersion(raw, ExtractConfig{
-			Mode:  extractCfg.ExtractMode,
-			Regex: extractCfg.ExtractRegex,
-			Pipe:  extractCfg.ExtractPipe,
-		})
-	}
-
-	return raw, nil
+	return ApplyExtractMode(raw, cfg.ExtractMode, cfg.ExtractRegex, cfg.ExtractPipe)
 }
 
-func fetchCurrentVersion(ctx context.Context, currentVersionType, currentVersionConfig string) (string, error) {
+func fetchCurrentVersion(ctx context.Context, currentVersionType string, cfg *model.CheckConfig) (string, error) {
 	var raw string
 	var err error
 	switch currentVersionType {
 	case "api":
-		raw, err = CheckAPI(ctx, currentVersionConfig)
+		raw, _, err = CheckAPI(ctx, cfg)
 	case "html_scrape":
-		raw, err = CheckHTMLScrape(ctx, currentVersionConfig)
+		raw, _, err = CheckHTMLScrape(ctx, cfg)
 	case "agent":
 		return "", nil
 	default:
@@ -175,14 +183,5 @@ func fetchCurrentVersion(ctx context.Context, currentVersionType, currentVersion
 		return "", err
 	}
 
-	var extractCfg extractConfig
-	if json.Unmarshal([]byte(currentVersionConfig), &extractCfg) == nil && extractCfg.ExtractMode != "" {
-		return ExtractVersion(raw, ExtractConfig{
-			Mode:  extractCfg.ExtractMode,
-			Regex: extractCfg.ExtractRegex,
-			Pipe:  extractCfg.ExtractPipe,
-		})
-	}
-
-	return raw, nil
+	return ApplyExtractMode(raw, cfg.ExtractMode, cfg.ExtractRegex, cfg.ExtractPipe)
 }

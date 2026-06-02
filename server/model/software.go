@@ -25,17 +25,6 @@ type VersionHistory struct {
 	Source     string `json:"source,omitempty"`
 }
 
-type Settings struct {
-	GitHubToken          string `json:"github_token"`
-	CheckIntervalMinutes int    `json:"check_interval_minutes"`
-	CheckCacheMinutes    int    `json:"check_cache_minutes"`
-	PageSize             int    `json:"page_size"`
-	NotifyConfig         string `json:"notify_config"`
-	NotifyChannel        string `json:"notify_channel"`
-	AgentEndpoint        string `json:"agent_endpoint"`
-	AgentReportFrequency string `json:"agent_report_frequency"`
-}
-
 type PaginatedSoftware struct {
 	Items    []Software `json:"items"`
 	Total    int        `json:"total"`

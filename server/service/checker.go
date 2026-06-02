@@ -7,20 +7,13 @@ import (
 	"strings"
 
 	"github.com/fengqi/dretion/dao"
+	"github.com/fengqi/dretion/model"
 )
 
-func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error) {
-	var cfg struct {
-		Repo       string `json:"repo"`
-		Expression string `json:"expression"`
-	}
-	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
-		return "", fmt.Errorf("解析 GitHub 配置失败: %w", err)
-	}
-
+func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput string, err error) {
 	parts := strings.SplitN(cfg.Repo, "/", 2)
 	if len(parts) != 2 {
-		return "", fmt.Errorf("仓库格式无效: %s", cfg.Repo)
+		return "", "", fmt.Errorf("仓库格式无效: %s", cfg.Repo)
 	}
 
 	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", cfg.Repo)
@@ -36,12 +29,14 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 
 	respBody, err := FetchHTTP(ctx, url, "GET", "", nil, headers)
 	if err != nil {
-		return "", fmt.Errorf("GitHub API 请求失败: %w", err)
+		return "", "", fmt.Errorf("GitHub API 请求失败: %w", err)
 	}
+
+	rawOutput = string(respBody)
 
 	var data interface{}
 	if err := json.Unmarshal(respBody, &data); err != nil {
-		return "", fmt.Errorf("解析 GitHub 响应失败: %w", err)
+		return "", rawOutput, fmt.Errorf("解析 GitHub 响应失败: %w", err)
 	}
 
 	expression := cfg.Expression
@@ -49,28 +44,19 @@ func CheckGitHubRelease(ctx context.Context, checkConfig string) (string, error)
 		expression = "$.tag_name"
 	}
 
-	return ExtractJSONPath(data, expression)
+	result, err = ExtractJSONPath(data, expression)
+	return result, rawOutput, err
 }
 
-func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
-	var cfg struct {
-		URL         string      `json:"url"`
-		Method      string      `json:"method"`
-		Expression  string      `json:"expression"`
-		Body        string      `json:"body"`
-		Auth        *AuthConfig `json:"auth"`
-		ExtractMode string      `json:"extract_mode"`
-	}
-	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
-		return "", fmt.Errorf("解析 API 配置失败: %w", err)
-	}
-
+func CheckAPI(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput string, err error) {
 	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, cfg.Body, cfg.Auth, nil)
 	if err != nil {
-		return "", fmt.Errorf("API 请求失败: %w", err)
+		return "", "", fmt.Errorf("API 请求失败: %w", err)
 	}
 
-	text := string(respBody)
+	rawOutput = string(respBody)
+
+	text := rawOutput
 	if cfg.Expression != "" || cfg.ExtractMode == "" {
 		expression := cfg.Expression
 		if expression == "" {
@@ -79,39 +65,31 @@ func CheckAPI(ctx context.Context, checkConfig string) (string, error) {
 		var data interface{}
 		if err := json.Unmarshal(respBody, &data); err != nil {
 			if cfg.ExtractMode == "" {
-				return "", fmt.Errorf("解析 API 响应失败: %w", err)
+				return "", rawOutput, fmt.Errorf("解析 API 响应失败: %w", err)
 			}
 		} else {
 			text, _ = ExtractJSONPath(data, expression)
 		}
 	}
 
-	return text, nil
+	return text, rawOutput, nil
 }
 
-func CheckHTMLScrape(ctx context.Context, checkConfig string) (string, error) {
-	var cfg struct {
-		URL      string      `json:"url"`
-		Method   string      `json:"method"`
-		Selector string      `json:"selector"`
-		Auth     *AuthConfig `json:"auth"`
-	}
-	if err := json.Unmarshal([]byte(checkConfig), &cfg); err != nil {
-		return "", fmt.Errorf("解析 HTML 抓取配置失败: %w", err)
-	}
-
+func CheckHTMLScrape(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput string, err error) {
 	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, "", cfg.Auth, nil)
 	if err != nil {
-		return "", fmt.Errorf("HTML 页面请求失败: %w", err)
+		return "", "", fmt.Errorf("HTML 页面请求失败: %w", err)
 	}
 
-	text := string(respBody)
+	rawOutput = string(respBody)
+
+	text := rawOutput
 	if cfg.Selector != "" {
 		text, err = ExtractCSSSelector(text, cfg.Selector)
 		if err != nil {
-			return "", err
+			return "", rawOutput, err
 		}
 	}
 
-	return text, nil
+	return text, rawOutput, nil
 }

@@ -15,7 +15,7 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { ExtractModeSection } from '@/components/ExtractModeSection'
 import { AuthForm, SegmentControl, AuthConfig } from '@/components/AuthForm'
-import { createSoftware, updateSoftware, getSoftware, getSettings, testAgentExtraction, checkPreview, testExtraction, SoftwareInput } from '@/api/client'
+import { createSoftware, updateSoftware, getSoftware, getSettings, testAgentExtraction, checkPreview, SoftwareInput } from '@/api/client'
 
 type CheckType = 'github_release' | 'api' | 'html_scrape'
 type VersionType = 'manual' | 'api' | 'html_scrape' | 'agent'
@@ -362,32 +362,18 @@ export default function SoftwareFormPage() {
   }
 
   const handleCurrentVersionExtractionTest = async () => {
-    if (!form.current_version_sample_output.trim()) {
-      toast({ variant: 'destructive', title: '请先填写输出示例' })
+    if (!form.current_version_url.trim()) {
+      toast({ variant: 'destructive', title: '请先填写 API URL 或页面 URL' })
       return
     }
-    if (form.current_version_extract_mode === 'regex' && form.current_version_extract_regex) {
-      try {
-        const re = new RegExp(form.current_version_extract_regex)
-        const m = re.exec(form.current_version_sample_output)
-        set({ current_version_test_result: m ? (m[1] || m[0]).trim() : '(无匹配)' })
-      } catch {
-        set({ current_version_test_result: '(正则无效)' })
-      }
-      return
-    }
-    if (form.current_version_extract_mode === 'none') {
-      set({ current_version_test_result: form.current_version_sample_output.trim() })
-      return
-    }
+    const config = buildCurrentVersionConfig(form) as Record<string, unknown>
     try {
-      const res = await testExtraction({
-        raw_output: form.current_version_sample_output,
+      const res = await checkPreview({
+        check_type: form.current_version_type,
+        check_config: config,
         extract_mode: form.current_version_extract_mode,
-        extract_regex: form.current_version_extract_regex || undefined,
-        extract_pipe: form.current_version_extract_pipe || undefined,
       })
-      set({ current_version_test_result: res.result || res.error || '(提取失败)' })
+      set({ current_version_sample_output: res.raw_output, current_version_test_result: res.result || res.error || '(提取失败)' })
     } catch {
       set({ current_version_test_result: '(请求失败)' })
     }
