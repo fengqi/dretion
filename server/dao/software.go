@@ -38,7 +38,7 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 	query := fmt.Sprintf(`SELECT id, name, website, check_type, check_config,
 		current_version, current_version_type, current_version_config,
 		latest_version, last_checked_at, latest_found_at,
-		notify_channels, enabled, created_at, updated_at
+		enabled, created_at, updated_at
 		FROM software_entries
 		WHERE %s
 		ORDER BY updated_at DESC
@@ -59,7 +59,7 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 			&s.ID, &s.Name, &s.Website, &s.CheckType, &s.CheckConfig,
 			&s.CurrentVersion, &s.CurrentVersionType, &s.CurrentVersionConfig,
 			&s.LatestVersion, &s.LastCheckedAt, &s.LatestFoundAt,
-			&s.NotifyChannels, &enabled, &s.CreatedAt, &s.UpdatedAt,
+			&enabled, &s.CreatedAt, &s.UpdatedAt,
 		); err != nil {
 			return nil, 0, fmt.Errorf("扫描软件行失败: %w", err)
 		}
@@ -73,7 +73,7 @@ func GetSoftwareByID(id int64) (*model.Software, error) {
 	query := `SELECT id, name, website, check_type, check_config,
 		current_version, current_version_type, current_version_config,
 		latest_version, last_checked_at, latest_found_at,
-		notify_channels, enabled, created_at, updated_at
+		enabled, created_at, updated_at
 		FROM software_entries WHERE id = ?`
 
 	var s model.Software
@@ -82,7 +82,7 @@ func GetSoftwareByID(id int64) (*model.Software, error) {
 		&s.ID, &s.Name, &s.Website, &s.CheckType, &s.CheckConfig,
 		&s.CurrentVersion, &s.CurrentVersionType, &s.CurrentVersionConfig,
 		&s.LatestVersion, &s.LastCheckedAt, &s.LatestFoundAt,
-		&s.NotifyChannels, &enabled, &s.CreatedAt, &s.UpdatedAt,
+		&enabled, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -98,8 +98,8 @@ func CreateSoftware(s *model.Software) (int64, error) {
 	query := `INSERT INTO software_entries
 		(name, website, check_type, check_config,
 		 current_version, current_version_type, current_version_config,
-		 notify_channels, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+		 enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
 
 	enabled := 0
 	if s.Enabled {
@@ -109,7 +109,7 @@ func CreateSoftware(s *model.Software) (int64, error) {
 	result, err := GetDB().Exec(query,
 		s.Name, s.Website, s.CheckType, s.CheckConfig,
 		s.CurrentVersion, s.CurrentVersionType, s.CurrentVersionConfig,
-		s.NotifyChannels, enabled,
+		enabled,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("创建软件失败: %w", err)
@@ -121,7 +121,7 @@ func UpdateSoftware(s *model.Software) error {
 	query := `UPDATE software_entries SET
 		name = ?, website = ?, check_type = ?, check_config = ?,
 		current_version = ?, current_version_type = ?, current_version_config = ?,
-		notify_channels = ?, enabled = ?, updated_at = datetime('now')
+		enabled = ?, updated_at = datetime('now')
 		WHERE id = ?`
 
 	enabled := 0
@@ -132,7 +132,7 @@ func UpdateSoftware(s *model.Software) error {
 	result, err := GetDB().Exec(query,
 		s.Name, s.Website, s.CheckType, s.CheckConfig,
 		s.CurrentVersion, s.CurrentVersionType, s.CurrentVersionConfig,
-		s.NotifyChannels, enabled, s.ID,
+		enabled, s.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("更新软件失败: %w", err)
@@ -160,7 +160,7 @@ func ListEnabledSoftware() ([]model.Software, error) {
 	query := `SELECT id, name, website, check_type, check_config,
 		current_version, current_version_type, current_version_config,
 		latest_version, last_checked_at, latest_found_at,
-		notify_channels, enabled, created_at, updated_at
+		enabled, created_at, updated_at
 		FROM software_entries WHERE enabled = 1
 		ORDER BY updated_at DESC`
 
@@ -178,7 +178,7 @@ func ListEnabledSoftware() ([]model.Software, error) {
 			&s.ID, &s.Name, &s.Website, &s.CheckType, &s.CheckConfig,
 			&s.CurrentVersion, &s.CurrentVersionType, &s.CurrentVersionConfig,
 			&s.LatestVersion, &s.LastCheckedAt, &s.LatestFoundAt,
-			&s.NotifyChannels, &enabled, &s.CreatedAt, &s.UpdatedAt,
+			&enabled, &s.CreatedAt, &s.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("扫描软件行失败: %w", err)
 		}

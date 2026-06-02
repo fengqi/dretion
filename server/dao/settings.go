@@ -19,6 +19,7 @@ func GetSettings() (*model.Settings, error) {
 		CheckCacheMinutes:    10,
 		PageSize:             10,
 		NotifyConfig:         "{}",
+		NotifyChannel:        "",
 	}
 
 	for rows.Next() {
@@ -39,6 +40,8 @@ func GetSettings() (*model.Settings, error) {
 			}
 		case "notify_config":
 			s.NotifyConfig = value
+		case "notify_channel":
+			s.NotifyChannel = value
 		case "agent_endpoint":
 			s.AgentEndpoint = value
 		case "agent_report_frequency":
@@ -60,17 +63,35 @@ func UpdateSettings(s *model.Settings) error {
 	}
 	defer tx.Rollback()
 
-	upsert := func(key, value string) {
-		tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)
+	upsert := func(key, value string) error {
+		_, err := tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)
+		return err
 	}
 
-	upsert("github_token", s.GitHubToken)
-	upsert("check_interval_minutes", cast.ToString(s.CheckIntervalMinutes))
-	upsert("check_cache_minutes", cast.ToString(s.CheckCacheMinutes))
-	upsert("notify_config", s.NotifyConfig)
-	upsert("agent_endpoint", s.AgentEndpoint)
-	upsert("agent_report_frequency", s.AgentReportFrequency)
-	upsert("page_size", cast.ToString(s.PageSize))
+	if err := upsert("github_token", s.GitHubToken); err != nil {
+		return err
+	}
+	if err := upsert("check_interval_minutes", cast.ToString(s.CheckIntervalMinutes)); err != nil {
+		return err
+	}
+	if err := upsert("check_cache_minutes", cast.ToString(s.CheckCacheMinutes)); err != nil {
+		return err
+	}
+	if err := upsert("notify_config", s.NotifyConfig); err != nil {
+		return err
+	}
+	if err := upsert("notify_channel", s.NotifyChannel); err != nil {
+		return err
+	}
+	if err := upsert("agent_endpoint", s.AgentEndpoint); err != nil {
+		return err
+	}
+	if err := upsert("agent_report_frequency", s.AgentReportFrequency); err != nil {
+		return err
+	}
+	if err := upsert("page_size", cast.ToString(s.PageSize)); err != nil {
+		return err
+	}
 
 	return tx.Commit()
 }

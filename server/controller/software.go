@@ -266,9 +266,6 @@ func (c *SoftwareController) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "检测方式不能为空")
 		return
 	}
-	if req.NotifyChannels == "" {
-		req.NotifyChannels = "[]"
-	}
 	if req.CurrentVersionType == "" {
 		req.CurrentVersionType = "manual"
 	}
@@ -335,9 +332,6 @@ func (c *SoftwareController) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, ok := rawFields["website"]; !ok {
 		req.Website = existing.Website
-	}
-	if _, ok := rawFields["notify_channels"]; !ok {
-		req.NotifyChannels = existing.NotifyChannels
 	}
 	if _, ok := rawFields["current_version_type"]; !ok {
 		req.CurrentVersionType = existing.CurrentVersionType

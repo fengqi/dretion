@@ -65,7 +65,6 @@ func migrate() {
 			latest_version TEXT NOT NULL DEFAULT '',
 			last_checked_at TEXT NOT NULL DEFAULT '',
 			latest_found_at TEXT NOT NULL DEFAULT '',
-			notify_channels TEXT NOT NULL DEFAULT '[]',
 			enabled INTEGER NOT NULL DEFAULT 1,
 			created_at TEXT NOT NULL DEFAULT (datetime('now')),
 			updated_at TEXT NOT NULL DEFAULT (datetime('now'))

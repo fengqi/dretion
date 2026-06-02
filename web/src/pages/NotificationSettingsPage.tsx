@@ -6,18 +6,17 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
 import { getSettings, updateSettings } from '@/api/client'
+import { Plus, X } from 'lucide-react'
 
 interface NotifyForm {
   ntfy_server: string
   ntfy_topic: string
   gotify_server: string
   gotify_token: string
-  email_smtp_host: string
-  email_smtp_port: string
-  email_username: string
-  email_password: string
-  email_from: string
-  email_to: string
+  bark_server: string
+  bark_device_keys: string[]
+  serverchan3_uid: string
+  serverchan3_sendkey: string
 }
 
 const emptyNotify: NotifyForm = {
@@ -25,12 +24,10 @@ const emptyNotify: NotifyForm = {
   ntfy_topic: '',
   gotify_server: '',
   gotify_token: '',
-  email_smtp_host: '',
-  email_smtp_port: '',
-  email_username: '',
-  email_password: '',
-  email_from: '',
-  email_to: '',
+  bark_server: '',
+  bark_device_keys: [''],
+  serverchan3_uid: '',
+  serverchan3_sendkey: '',
 }
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -58,12 +55,10 @@ export default function NotificationSettingsPage() {
           ntfy_topic: nc.ntfy?.topic || '',
           gotify_server: nc.gotify?.server || '',
           gotify_token: nc.gotify?.token || '',
-          email_smtp_host: nc.email?.smtp_host || '',
-          email_smtp_port: nc.email?.smtp_port ? String(nc.email.smtp_port) : '',
-          email_username: nc.email?.username || '',
-          email_password: nc.email?.password || '',
-          email_from: nc.email?.from || '',
-          email_to: nc.email?.to || '',
+          bark_server: nc.bark?.server || '',
+          bark_device_keys: nc.bark?.device_keys?.length ? nc.bark.device_keys : [''],
+          serverchan3_uid: nc.serverchan3?.uid || '',
+          serverchan3_sendkey: nc.serverchan3?.sendkey || '',
         })
       } catch (err) {
         toast({ variant: 'destructive', title: '加载失败', description: String(err) })
@@ -76,20 +71,24 @@ export default function NotificationSettingsPage() {
   const handleSave = async () => {
     setLoading(true)
     try {
-      await updateSettings({
-        notify_config: {
-          ntfy: { server: notify.ntfy_server, topic: notify.ntfy_topic },
-          gotify: { server: notify.gotify_server, token: notify.gotify_token },
-          email: {
-            smtp_host: notify.email_smtp_host,
-            smtp_port: Number(notify.email_smtp_port) || 587,
-            username: notify.email_username,
-            password: notify.email_password,
-            from: notify.email_from,
-            to: notify.email_to,
-          },
-        },
-      })
+      const notify_config: Record<string, unknown> = {}
+      if (notify.ntfy_topic) {
+        notify_config.ntfy = { server: notify.ntfy_server || 'https://ntfy.sh', topic: notify.ntfy_topic }
+      }
+      if (notify.gotify_server && notify.gotify_token) {
+        notify_config.gotify = { server: notify.gotify_server, token: notify.gotify_token }
+      }
+      const filteredKeys = notify.bark_device_keys.map((s) => s.trim()).filter(Boolean)
+      if (filteredKeys.length > 0) {
+        notify_config.bark = {
+          server: notify.bark_server || 'https://api.day.app',
+          device_keys: filteredKeys,
+        }
+      }
+      if (notify.serverchan3_uid && notify.serverchan3_sendkey) {
+        notify_config.serverchan3 = { uid: notify.serverchan3_uid, sendkey: notify.serverchan3_sendkey }
+      }
+      await updateSettings({ notify_config })
       toast({ title: '通知设置已保存' })
     } catch (err) {
       toast({ variant: 'destructive', title: '保存失败', description: String(err) })
@@ -105,9 +104,6 @@ export default function NotificationSettingsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold">通知设置</h1>
-      <p className="text-xs text-muted-foreground -mt-4">
-        通知推送功能暂未实现，配置将保留供后续版本使用。
-      </p>
 
       <Card>
         <CardContent className="space-y-6 pt-6">
@@ -154,50 +150,74 @@ export default function NotificationSettingsPage() {
 
           <Separator />
 
-          {/* Email */}
+          {/* Bark */}
           <div className="space-y-3">
-            <h3 className="text-sm font-medium">Email (SMTP)</h3>
-            <FormRow label="SMTP 主机">
+            <h3 className="text-sm font-medium">Bark</h3>
+            <p className="text-xs text-muted-foreground">支持批量推送</p>
+            <FormRow label="服务器">
               <Input
-                value={notify.email_smtp_host}
-                onChange={(e) => setNotify({ ...notify, email_smtp_host: e.target.value })}
-                placeholder="smtp.example.com"
+                value={notify.bark_server}
+                onChange={(e) => setNotify({ ...notify, bark_server: e.target.value })}
+                placeholder="https://api.day.app（留空使用默认）"
               />
             </FormRow>
-            <FormRow label="端口">
+            <FormRow label="Device Keys">
+              <div className="space-y-2 w-full">
+                {notify.bark_device_keys.map((key, i) => (
+                  <div key={i} className="flex gap-2 items-center">
+                    <Input
+                      value={key}
+                      onChange={(e) => {
+                        const next = [...notify.bark_device_keys]
+                        next[i] = e.target.value
+                        setNotify({ ...notify, bark_device_keys: next })
+                      }}
+                      placeholder="Device Key"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0 h-9 w-9"
+                      onClick={() => {
+                        const next = notify.bark_device_keys.filter((_, j) => j !== i)
+                        setNotify({ ...notify, bark_device_keys: next.length ? next : [''] })
+                      }}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setNotify({ ...notify, bark_device_keys: [...notify.bark_device_keys, ''] })}
+                >
+                  <Plus className="h-4 w-4 mr-1" /> 添加
+                </Button>
+              </div>
+            </FormRow>
+          </div>
+
+          <Separator />
+
+          {/* Server酱3 */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium">Server酱³</h3>
+            <FormRow label="UID">
               <Input
-                value={notify.email_smtp_port}
-                onChange={(e) => setNotify({ ...notify, email_smtp_port: e.target.value })}
-                placeholder="587"
+                value={notify.serverchan3_uid}
+                onChange={(e) => setNotify({ ...notify, serverchan3_uid: e.target.value })}
+                placeholder="uid"
               />
             </FormRow>
-            <FormRow label="用户名">
-              <Input
-                value={notify.email_username}
-                onChange={(e) => setNotify({ ...notify, email_username: e.target.value })}
-                placeholder="user@example.com"
-              />
-            </FormRow>
-            <FormRow label="密码">
+            <FormRow label="SendKey">
               <Input
                 type="password"
-                value={notify.email_password}
-                onChange={(e) => setNotify({ ...notify, email_password: e.target.value })}
-                placeholder="SMTP 密码"
-              />
-            </FormRow>
-            <FormRow label="发件人">
-              <Input
-                value={notify.email_from}
-                onChange={(e) => setNotify({ ...notify, email_from: e.target.value })}
-                placeholder="noreply@example.com"
-              />
-            </FormRow>
-            <FormRow label="收件人">
-              <Input
-                value={notify.email_to}
-                onChange={(e) => setNotify({ ...notify, email_to: e.target.value })}
-                placeholder="admin@example.com"
+                value={notify.serverchan3_sendkey}
+                onChange={(e) => setNotify({ ...notify, serverchan3_sendkey: e.target.value })}
+                placeholder="SCUxxxxx..."
               />
             </FormRow>
           </div>

@@ -106,6 +106,11 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		log.Printf("[检测 %s] 更新检测时间失败: %v", software.Name, err)
 	}
 
+	// 通知推送：非缓存结果且最新版本与当前版本不同时发送
+	if !result.Cached && latestVersion != "" && software.CurrentVersion != "" && latestVersion != software.CurrentVersion && settings.NotifyChannel != "" {
+		SendSoftwareUpdateNotification(software.Name, software.CurrentVersion, latestVersion, settings.NotifyChannel, settings.NotifyConfig)
+	}
+
 	return result
 }
 

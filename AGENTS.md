@@ -77,7 +77,6 @@ web/src/
 | latest_version | TEXT | `''` | 官方最新版本 |
 | last_checked_at | TEXT (ISO8601) | `''` | 最后检测时间 |
 | latest_found_at | TEXT (ISO8601) | `''` | 最新版本首次发现时间 |
-| notify_channels | TEXT (JSON) | `'[]'` | `["ntfy","gotify"]` |
 | enabled | INTEGER | `1` | 是否启用 |
 | created_at | TEXT (ISO8601) | `datetime('now')` | |
 | updated_at | TEXT (ISO8601) | `datetime('now')` | |
@@ -104,6 +103,7 @@ web/src/
 | `check_interval_minutes` | 自动检测间隔（分钟） | `360` |
 | `check_cache_minutes` | 检测缓存时间（分钟） | `10` |
 | `notify_config` | 通知渠道配置（JSON 字符串） | `{}` |
+| `notify_channel` | 通知渠道（ntfy/gotify/bark/serverchan3） | `''` |
 | `agent_endpoint` | Agent 上报地址（dretion 公网可达 URL） | `''` |
 | `agent_report_frequency` | Agent 上报频率 | `weekly` |
 | `page_size` | 列表每页条数 | `10` |
@@ -114,7 +114,7 @@ web/src/
   "ntfy":       {"server": "https://ntfy.sh", "topic": "xxx"},
   "gotify":     {"server": "https://gotify.example.com", "token": "xxx"},
   "bark":       {"server": "https://api.day.app", "device_keys": ["key1","key2"]},
-  "serverchan3": {"sendkey": "SCUxxxxx..."}
+  "serverchan3": {"uid": "xxx", "sendkey": "SCUxxxxx..."}
 }
 ```
 

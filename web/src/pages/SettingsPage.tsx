@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [checkInterval, setCheckInterval] = useState('360')
   const [checkCache, setCheckCache] = useState('10')
   const [pageSize, setPageSize] = useState('10')
+  const [notifyChannel, setNotifyChannel] = useState('')
   const [agentEndpoint, setAgentEndpoint] = useState('')
   const [agentReportFrequency, setAgentReportFrequency] = useState('weekly')
   const [loading, setLoading] = useState(false)
@@ -58,6 +59,7 @@ export default function SettingsPage() {
         setCheckInterval(String(s.check_interval_minutes || 360))
         setCheckCache(String(s.check_cache_minutes || 10))
         setPageSize(String(s.page_size || 10))
+        setNotifyChannel(s.notify_channel || 'none')
         setAgentEndpoint(s.agent_endpoint || '')
         setAgentReportFrequency(s.agent_report_frequency || 'weekly')
       } catch (err) {
@@ -72,11 +74,12 @@ export default function SettingsPage() {
     setLoading(true)
     try {
       await updateSettings({
-        github_token: githubToken || undefined,
+        github_token: githubToken,
         check_interval_minutes: Number(checkInterval),
         check_cache_minutes: Number(checkCache),
         page_size: Number(pageSize),
-        agent_endpoint: agentEndpoint || undefined,
+        notify_channel: notifyChannel === 'none' ? '' : notifyChannel,
+        agent_endpoint: agentEndpoint,
         agent_report_frequency: agentReportFrequency,
       })
       toast({ title: '设置已保存' })
@@ -154,6 +157,20 @@ return (
                 {pageSizeOptions.map((opt) => (
                   <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </FormRow>
+          <FormRow label="通知渠道">
+            <Select value={notifyChannel} onValueChange={setNotifyChannel}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="不通知" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">不通知</SelectItem>
+                <SelectItem value="ntfy">ntfy</SelectItem>
+                <SelectItem value="gotify">Gotify</SelectItem>
+                <SelectItem value="bark">Bark</SelectItem>
+                <SelectItem value="serverchan3">Server酱³</SelectItem>
               </SelectContent>
             </Select>
           </FormRow>

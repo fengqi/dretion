@@ -52,7 +52,6 @@ export interface Software {
   latest_version: string
   last_checked_at: string
   latest_found_at: string
-  notify_channels: string[]
   enabled: number
   created_at: string
   updated_at: string
@@ -98,15 +97,10 @@ export interface Settings {
   notify_config: {
     ntfy?: { server: string; topic: string }
     gotify?: { server: string; token: string }
-    email?: {
-      smtp_host: string
-      smtp_port: number
-      username: string
-      password: string
-      from: string
-      to: string
-    }
+    bark?: { server: string; device_keys: string[] }
+    serverchan3?: { uid: string; sendkey: string }
   }
+  notify_channel: string
   agent_endpoint: string
   agent_report_frequency: string
 }
@@ -197,6 +191,7 @@ interface SettingsRaw {
   check_cache_minutes: number
   page_size: number
   notify_config: unknown
+  notify_channel: string
   agent_endpoint: string
   agent_report_frequency: string
 }

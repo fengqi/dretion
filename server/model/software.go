@@ -12,7 +12,6 @@ type Software struct {
 	LatestVersion        string `json:"latest_version"`
 	LastCheckedAt        string `json:"last_checked_at"`
 	LatestFoundAt        string `json:"latest_found_at"`
-	NotifyChannels       string `json:"notify_channels"`
 	Enabled              bool   `json:"enabled"`
 	CreatedAt            string `json:"created_at"`
 	UpdatedAt            string `json:"updated_at"`
@@ -32,6 +31,7 @@ type Settings struct {
 	CheckCacheMinutes    int    `json:"check_cache_minutes"`
 	PageSize             int    `json:"page_size"`
 	NotifyConfig         string `json:"notify_config"`
+	NotifyChannel        string `json:"notify_channel"`
 	AgentEndpoint        string `json:"agent_endpoint"`
 	AgentReportFrequency string `json:"agent_report_frequency"`
 }
