@@ -93,7 +93,8 @@ func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthCo
 		return nil, fmt.Errorf("读取响应失败: %w", err)
 	}
 
-	if resp.StatusCode >= 400 {
+	// 有些需要登录的页面，抓到HTML也会返回403状态
+	if resp.StatusCode == 404 {
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
 	}
 
