@@ -52,7 +52,7 @@ func (c *SettingsController) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, ok := rawFields["check_interval_minutes"]; ok {
 		if req.CheckIntervalMinutes <= 0 {
-			existing.CheckIntervalMinutes = 360
+			existing.CheckIntervalMinutes = 1440
 		} else {
 			existing.CheckIntervalMinutes = req.CheckIntervalMinutes
 		}

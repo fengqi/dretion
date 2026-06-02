@@ -82,7 +82,7 @@ func migrate() {
 			value TEXT NOT NULL DEFAULT ''
 		)`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('github_token', '')`,
-		`INSERT OR IGNORE INTO settings (key, value) VALUES ('check_interval_minutes', '360')`,
+		`INSERT OR IGNORE INTO settings (key, value) VALUES ('check_interval_minutes', '1440')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('check_cache_minutes', '10')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_config', '{}')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_endpoint', '')`,

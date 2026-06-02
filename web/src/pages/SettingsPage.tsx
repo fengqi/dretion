@@ -24,24 +24,22 @@ function FormRow({ label, children }: { label: string; children: React.ReactNode
 }
 
 const intervalOptions = [
-  { value: '60', label: '1 小时' },
-  { value: '180', label: '3 小时' },
-  { value: '360', label: '6 小时' },
-  { value: '720', label: '12 小时' },
-  { value: '1440', label: '24 小时' },
+  { value: '1440', label: '1 天' },
+  { value: '4320', label: '3 天' },
+  { value: '10080', label: '1 周' },
+  { value: '21600', label: '15 天' },
 ]
 
 const cacheOptions = [
   { value: '1', label: '1 分钟' },
-  { value: '5', label: '5 分钟' },
-  { value: '10', label: '10 分钟' },
-  { value: '30', label: '30 分钟' },
   { value: '60', label: '1 小时' },
+  { value: '720', label: '12 小时' },
+  { value: '1440', label: '24 小时' },
 ]
 
 export default function SettingsPage() {
   const [githubToken, setGithubToken] = useState('')
-  const [checkInterval, setCheckInterval] = useState('360')
+  const [checkInterval, setCheckInterval] = useState('1440')
   const [checkCache, setCheckCache] = useState('10')
   const [pageSize, setPageSize] = useState('10')
   const [notifyChannel, setNotifyChannel] = useState('')
@@ -56,7 +54,7 @@ export default function SettingsPage() {
       try {
         const s = await getSettings()
         setGithubToken(s.github_token || '')
-        setCheckInterval(String(s.check_interval_minutes || 360))
+        setCheckInterval(String(s.check_interval_minutes || 1440))
         setCheckCache(String(s.check_cache_minutes || 10))
         setPageSize(String(s.page_size || 10))
         setNotifyChannel(s.notify_channel || 'none')

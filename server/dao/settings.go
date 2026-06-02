@@ -15,7 +15,7 @@ func GetSettings() (*model.Settings, error) {
 	defer rows.Close()
 
 	s := &model.Settings{
-		CheckIntervalMinutes: 360,
+		CheckIntervalMinutes: 1440,
 		CheckCacheMinutes:    10,
 		PageSize:             10,
 		NotifyConfig:         "{}",
