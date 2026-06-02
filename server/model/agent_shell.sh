@@ -1,0 +1,130 @@
+#!/bin/sh
+# dretion agent - DO NOT EDIT
+set -e
+
+SOFTWARE_ID=%s
+SOFTWARE_NAME="%s"
+TOKEN="%s"
+ENDPOINT="%s"
+
+# download helpers - use curl or wget
+if command -v curl >/dev/null 2>&1; then
+  _dl_O()   { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -H "Authorization: Bearer $TOKEN" "$2"; }
+  _dl_OD()  { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -D "$2" -H "Authorization: Bearer $TOKEN" "$3"; }
+  _dl_get() { curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $TOKEN" "$1"; }
+  _dl_post(){ curl -fsSL --connect-timeout 10 --max-time 30 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1" "$2" >/dev/null 2>&1; }
+elif command -v wget >/dev/null 2>&1; then
+  _dl_O()   { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q "$2"; }
+  _dl_OD()  { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q -S "$3" 2>"$2"; }
+  _dl_get() { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -qO- "$1"; }
+  _dl_post(){ wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" --header="Content-Type: application/json" --post-data="$1" -qO- "$2" >/dev/null 2>&1; }
+else
+  echo "dretion: need curl or wget" >&2; exit 1
+fi
+
+# 1. Self-update
+TMPF=$(mktemp) || TMPF=/tmp/dretion.sh
+TMPF_H=$(mktemp) || TMPF_H=/tmp/dretion_headers
+trap 'rm -f $TMPF $TMPF_H' EXIT
+_dl_OD "$TMPF" "$TMPF_H" "$ENDPOINT/api/software/$SOFTWARE_ID/agent.sh"
+EXPECTED=$(grep -i X-Checksum-Sha1 "$TMPF_H" 2>/dev/null | tr -d '\r' | awk '{print $2}')
+ACTUAL=$(sha1sum "$TMPF" 2>/dev/null | awk '{print $1}')
+rm -f "$TMPF_H"
+if [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] && [ -s "$TMPF" ]; then
+  # 避免循环重执行：当前文件已是相同内容则跳过
+  CURRENT_SHA=$(sha1sum "$0" 2>/dev/null | awk '{print $1}')
+  if [ "$EXPECTED" != "$CURRENT_SHA" ]; then
+    cp "$TMPF" "$0"
+    chmod +x "$0"
+    exec "$0" "$@"
+  fi
+fi
+
+# 2. Fetch command config
+CFG=$(_dl_get "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
+CMD=$(echo "$CFG" | grep -o '"command":"[^"]*"' | cut -d'"' -f4)
+SRC=$(echo "$CFG" | grep -o '"output_source":"[^"]*"' | cut -d'"' -f4)
+[ -z "$CMD" ] && { echo "dretion: invalid config"; exit 1; }
+
+# 3. Ensure schedule matches frequency
+FREQ=$(echo "$CFG" | grep -o '"report_frequency":"[^"]*"' | cut -d'"' -f4)
+[ -z "$FREQ" ] && FREQ="daily"
+
+case "$FREQ" in
+  weekly)  SCHED_DIR="weekly";  SCHED_CAL="weekly";  SCHED_CRON="0 6 * * 0"   ;;
+  monthly) SCHED_DIR="monthly"; SCHED_CAL="monthly"; SCHED_CRON="0 6 1 * *"  ;;
+  *)       SCHED_DIR="daily";   SCHED_CAL="daily";   SCHED_CRON="0 6 * * *"  ;;
+esac
+
+detect_os() {
+  if [ -f /etc/os-release ]; then
+    . /etc/os-release; echo "$ID"
+  elif [ -f /etc/redhat-release ]; then
+    echo "centos"
+  else
+    echo "unknown"
+  fi
+}
+OS=$(detect_os)
+IS_ROOT() { [ "$(id -u)" -eq 0 ]; }
+SUDO() { if IS_ROOT; then "$@"; else sudo "$@"; fi; }
+
+case "$OS" in
+  alpine)
+    FOUND=""
+    for d in daily weekly monthly; do
+      if [ -f "/etc/periodic/$d/dretion-$SOFTWARE_ID" ]; then
+        FOUND="$d"; break
+      fi
+    done
+    if [ "$FOUND" != "$SCHED_DIR" ]; then
+      SUDO cp "$0" "/etc/periodic/$SCHED_DIR/dretion-$SOFTWARE_ID"
+      [ -n "$FOUND" ] && SUDO rm -f "/etc/periodic/$FOUND/dretion-$SOFTWARE_ID"
+      echo "dretion: schedule updated to $FREQ (alpine)"
+    fi
+    ;;
+  ubuntu|debian)
+    if command -v systemctl >/dev/null 2>&1; then
+      CUR=$(SUDO systemctl show "dretion-$SOFTWARE_ID.timer" -p OnCalendar 2>/dev/null | cut -d= -f2)
+      if [ "$CUR" != "$SCHED_CAL" ]; then
+        SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.timer" > /dev/null << TIMEREOF
+[Unit]
+Description=dretion agent timer - $SOFTWARE_NAME
+[Timer]
+OnCalendar=$SCHED_CAL
+Persistent=true
+[Install]
+WantedBy=timers.target
+TIMEREOF
+        SUDO systemctl daemon-reload
+        SUDO systemctl enable --now "dretion-$SOFTWARE_ID.timer"
+        echo "dretion: schedule updated to $FREQ (systemd)"
+      fi
+    fi
+    ;;
+  centos|rhel|fedora|arch|*)
+    CRONLINE=$(crontab -l 2>/dev/null | grep -F "$0" | head -1)
+    NEED_UPDATE=true
+    if [ -n "$CRONLINE" ]; then
+      CUR_EXPR=$(echo "$CRONLINE" | awk '{print $1,$2,$3,$4,$5}')
+      [ "$CUR_EXPR" = "$SCHED_CRON" ] && NEED_UPDATE=false
+    fi
+    if $NEED_UPDATE; then
+      (crontab -l 2>/dev/null | grep -v -F "$0"; echo "$SCHED_CRON $0") | crontab -
+      echo "dretion: schedule updated to $FREQ (crontab)"
+    fi
+    ;;
+esac
+
+# 4. Execute command
+case "$SRC" in
+  stdout) RAWO=$($CMD 2>/dev/null) ;;
+  stderr) RAWO=$($CMD 2>&1 >/dev/null) ;;
+  *)      RAWO=$($CMD 2>&1) ;;
+esac
+[ -z "$RAWO" ] && { echo "dretion: command output empty"; exit 1; }
+
+# 5. Report raw_output
+BODY=$(printf '{"raw_output":"%%s"}' "$(printf '%%s' "$RAWO" | sed 's/\\/\\\\/g; s/"/\\"/g')")
+_dl_post "$BODY" "$ENDPOINT/api/software/$SOFTWARE_ID/report"
+echo "dretion: $SOFTWARE_NAME reported"
