@@ -37,12 +37,13 @@ server/
 ├── config/                    环境变量读取
 ├── router/                    路由注册 + 中间件挂载
 ├── controller/                参数校验、调用 service、写响应
-├── service/                   业务逻辑（检测、提取、版本比较、调度）
+├── service/                   业务逻辑（检测、提取、版本比较、调度、通知）
 │   ├── fetcher.go             HTTP 请求 + 浏览器头透传
 │   ├── extract_version.go     通用提取（regex/pipe/none）
 │   ├── extractor.go           JSONPath + CSS 选择器
 │   ├── check_flow.go          检测编排
 │   ├── checker.go             GitHub API / HTTP API / HTML 抓取
+│   ├── notify.go              通知推送（ntfy/Gotify/Bark/Server酱³）
 │   └── scheduler.go           cron 调度
 ├── dao/                       SQLite 操作
 ├── model/                     数据结构（Software, Settings, VersionHistory）
@@ -63,23 +64,23 @@ web/src/
 
 ### software_entries
 
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
 | id | INTEGER PK | 自增 | 主键 |
-| name | TEXT | ✓ | 软件名称 |
-| website | TEXT | | 官网或仓库地址 |
-| check_type | TEXT | ✓ | `github_release` / `api` / `html_scrape` |
-| check_config | TEXT (JSON) | ✓ | 检测配置，结构取决于 check_type |
-| current_version | TEXT | | 当前部署版本号 |
-| current_version_type | TEXT | | `manual` / `api` / `html_scrape` / `agent` |
-| current_version_config | TEXT (JSON) | | 当前版本获取配置，manual 时为 null |
-| latest_version | TEXT | | 官方最新版本 |
-| last_checked_at | TEXT (ISO8601) | | 最后检测时间 |
-| latest_found_at | TEXT (ISO8601) | | 最新版本首次发现时间 |
-| notify_channels | TEXT (JSON) | | `["ntfy","email"]` |
-| enabled | INTEGER | | 是否启用，默认 1 |
-| created_at | TEXT (ISO8601) | | |
-| updated_at | TEXT (ISO8601) | | |
+| name | TEXT | | 软件名称 |
+| website | TEXT | `''` | 官网或仓库地址 |
+| check_type | TEXT | | `github_release` / `api` / `html_scrape` |
+| check_config | TEXT (JSON) | `'{}'` | 检测配置，结构取决于 check_type |
+| current_version | TEXT | `''` | 当前部署版本号 |
+| current_version_type | TEXT | `'manual'` | `manual` / `api` / `html_scrape` / `agent` |
+| current_version_config | TEXT (JSON) | `''` | 当前版本获取配置 |
+| latest_version | TEXT | `''` | 官方最新版本 |
+| last_checked_at | TEXT (ISO8601) | `''` | 最后检测时间 |
+| latest_found_at | TEXT (ISO8601) | `''` | 最新版本首次发现时间 |
+| notify_channels | TEXT (JSON) | `'[]'` | `["ntfy","gotify"]` |
+| enabled | INTEGER | `1` | 是否启用 |
+| created_at | TEXT (ISO8601) | `datetime('now')` | |
+| updated_at | TEXT (ISO8601) | `datetime('now')` | |
 
 ### version_history
 
@@ -110,9 +111,10 @@ web/src/
 **notify_config 结构：**
 ```json
 {
-  "ntfy":   {"server": "https://ntfy.sh", "topic": "xxx"},
-  "gotify": {"server": "https://gotify.example.com", "token": "xxx"},
-  "email":  {"smtp_host": "...", "smtp_port": 587, "username": "...", "password": "...", "from": "...", "to": "..."}
+  "ntfy":       {"server": "https://ntfy.sh", "topic": "xxx"},
+  "gotify":     {"server": "https://gotify.example.com", "token": "xxx"},
+  "bark":       {"server": "https://api.day.app", "device_keys": ["key1","key2"]},
+  "serverchan3": {"sendkey": "SCUxxxxx..."}
 }
 ```
 
@@ -224,14 +226,14 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 
 ### 检测缓存
 
-缓存基于 `last_checked_at`（每次实际检测后更新）：
+缓存检查在 HTTP 请求之后、DB 写入之前执行。仅当 `software_entries` 中 `current_version` 和 `latest_version` 都非空时才进入缓存判断：
 
 1. 读取 `check_cache_minutes`
-2. `last_checked_at` 距现在 ≤ 缓存时间 → 跳过检测，返回上次结果
-3. 超时 → 执行完整检测，更新 `last_checked_at`
+2. 两个版本都不为空且 `last_checked_at` 距现在 ≤ 缓存时间 → 跳过落库，返回已获取的版本
+3. 任一为空或超时 → 执行完整检测并更新 `last_checked_at`
 
 检测失败（网络错误等）不更新 `last_checked_at`，允许立即重试。
-版本历史 `detected_at` 只在首次发现该版本时设置，不随检测更新。
+版本历史 `detected_at` 只在该版本与 `software_entries.latest_version` 不同时才写入。
 
 ### 浏览器头透传
 
@@ -275,8 +277,9 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - **useEffect/useCallback 依赖数组别放 `toast`**，`useToast()` 每次返回新引用
 - **FormRow 用 `items-start` + label `pt-2`**，不用 `items-center`
 - **AuthForm 不设外边框**，由外层 FormRow 控制布局
-- **历史去重用上一条 version_history 比较**，不是 `current_version`
+- **历史去重与 `software_entries.latest_version` 比较**，不是 `version_history` 上一条
 - **缓存用 `last_checked_at`**，不是 `version_history.detected_at`
+- **model 不用指针**，`Software` 和 `Settings` 所有字段都是 `string`，空值用 `""` 而非 nil
 - SQLite 用 `modernc.org/sqlite`，纯 Go 无 cgo
 - **不要硬编码浏览器头**，从请求上下文透传实时值
 - **不要设置 `Accept-Encoding: br`**，Go 标准库不处理 brotli，会导致乱码
@@ -293,6 +296,7 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 | CSS 选择器 | PuerkitoBio/goquery |
 | 版本比较 | Masterminds/semver/v3 |
 | 定时调度 | robfig/cron/v3 |
+| 类型转换 | spf13/cast |
 
 前端：
 
@@ -315,4 +319,4 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
 - 最新版本检测和当前部署版本（api/html_scrape）共用 `ExtractModeSection` 组件，提取方式为 regex/pipe/none
 - agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令
-- 通知设置（ntfy/Gotify/Email SMTP）暂未连线
+- 通知设置（ntfy/Gotify/Bark/Server酱³）在检测到新版本时自动推送通知
