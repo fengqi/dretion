@@ -50,12 +50,19 @@ export default function DashboardPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
-  const navigate = useNavigate()
+  const isFirstRender = useRef(true)
   const { toast } = useToast()
+  const toastRef = useRef(toast)
+  toastRef.current = toast
+  const navigate = useNavigate()
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false
+      return
+    }
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
       setDebouncedSearch(searchInput)
@@ -78,11 +85,11 @@ export default function DashboardPage() {
       setTotal(data.total)
       setPageSize(data.page_size)
     } catch (err) {
-      toast({ variant: 'destructive', title: '加载失败', description: String(err) })
+      toastRef.current({ variant: 'destructive', title: '加载失败', description: String(err) })
     } finally {
       setLoading(false)
     }
-  }, [debouncedSearch, statusFilter, currentPage, toast])
+  }, [debouncedSearch, statusFilter, currentPage])
 
   useEffect(() => { load() }, [load])
 
