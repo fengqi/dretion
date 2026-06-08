@@ -88,6 +88,11 @@ func migrate() {
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_endpoint', '')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_report_frequency', 'weekly')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('page_size', '10')`,
+
+		// 清理已有数据中的 v/V 前缀（check_flow.go 已保证新数据无此前缀）
+		`UPDATE software_entries SET latest_version = SUBSTR(latest_version, 2) WHERE latest_version GLOB '[vV]*'`,
+		`UPDATE software_entries SET current_version = SUBSTR(current_version, 2) WHERE current_version GLOB '[vV]*'`,
+
 		// 修复旧数据中可能存在的 NULL 列
 		`UPDATE software_entries SET current_version = '' WHERE current_version IS NULL`,
 		`UPDATE software_entries SET latest_version = '' WHERE latest_version IS NULL`,

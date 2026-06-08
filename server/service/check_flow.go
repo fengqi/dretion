@@ -70,7 +70,8 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
 		return result
 	}
-	result.LatestVersion = CleanVersion(latestVersion)
+	latestVersion = CleanVersion(latestVersion)
+	result.LatestVersion = latestVersion
 
 	// 当前版本
 	if software.CurrentVersionType != "manual" && software.CurrentVersionType != "agent" {
@@ -84,7 +85,8 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 			if cvErr != nil {
 				log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
 			} else {
-				software.CurrentVersion = CleanVersion(cv)
+				cv = CleanVersion(cv)
+				software.CurrentVersion = cv
 				if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
 					log.Printf("[检测 %s] 更新当前版本失败: %v", software.Name, err)
 				}
