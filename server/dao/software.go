@@ -21,7 +21,7 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 	case "outdated":
 		where += " AND latest_version != '' AND current_version != '' AND current_version != latest_version"
 	case "untracked":
-		where += " AND (current_version IS NULL OR current_version = '')"
+		where += " AND current_version = ''"
 	case "uptodate":
 		where += " AND current_version != '' AND current_version = latest_version"
 	}

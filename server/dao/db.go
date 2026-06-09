@@ -88,6 +88,13 @@ func migrate() {
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_endpoint', '')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('agent_report_frequency', 'weekly')`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES ('page_size', '10')`,
+		// 修复旧数据中可能存在的 NULL 列
+		`UPDATE software_entries SET current_version = '' WHERE current_version IS NULL`,
+		`UPDATE software_entries SET latest_version = '' WHERE latest_version IS NULL`,
+		`UPDATE software_entries SET last_checked_at = '' WHERE last_checked_at IS NULL`,
+		`UPDATE software_entries SET latest_found_at = '' WHERE latest_found_at IS NULL`,
+		`UPDATE software_entries SET website = '' WHERE website IS NULL`,
+		`UPDATE software_entries SET check_config = '{}' WHERE check_config IS NULL`,
 	}
 	for _, q := range queries {
 		if _, err := db.Exec(q); err != nil {
