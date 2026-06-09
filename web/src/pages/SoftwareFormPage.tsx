@@ -167,8 +167,8 @@ function buildCurrentVersionConfig(form: FormState): Record<string, unknown> | n
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <Label className="w-[120px] text-right text-sm shrink-0 pt-2">{label}</Label>
+    <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+      <Label className="text-sm shrink-0 md:w-[120px] md:text-right md:pt-2">{label}</Label>
       <div className="flex-1">{children}</div>
     </div>
   )
@@ -446,7 +446,7 @@ export default function SoftwareFormPage() {
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
-      <h1 className="text-xl font-semibold">{isEdit ? '编辑软件' : '新增软件'}</h1>
+      <h1 className="text-lg md:text-xl font-semibold">{isEdit ? '编辑软件' : '新增软件'}</h1>
 
       {/* Section 1: 基本信息 */}
       <Card>
@@ -791,7 +791,7 @@ export default function SoftwareFormPage() {
                     <p className="text-sm font-medium text-muted-foreground">安装命令（任选其一）</p>
                     {(['curl', 'wget'] as const).map(tool => (
                       <div key={tool} className="flex items-center gap-2">
-                        <code className="text-sm bg-muted p-3 rounded flex-1 overflow-x-auto whitespace-nowrap">
+                        <code className="text-xs bg-muted p-2 md:p-3 rounded flex-1 overflow-x-auto whitespace-nowrap">
                           {cmds[tool]}
                         </code>
                         <Button type="button" variant="outline" size="sm" onClick={() => copyInstallScript(cmds[tool])}>

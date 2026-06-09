@@ -27,7 +27,7 @@ export function SegmentControl<T extends string>({
         <button
           key={opt.value}
           type="button"
-          className={`px-3 py-1.5 text-sm transition-colors ${
+          className={`px-2 md:px-3 py-1.5 text-xs md:text-sm transition-colors ${
             value === opt.value
               ? 'bg-primary text-primary-foreground'
               : 'bg-background text-muted-foreground hover:bg-accent'
@@ -64,8 +64,8 @@ export function AuthForm({
       </div>
 
       {auth.type === 'basic' && (
-        <div className="flex items-center gap-4">
-          <Label className="w-[80px] text-right text-sm shrink-0">用户名</Label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Label className="sm:w-[80px] sm:text-right text-sm shrink-0">用户名</Label>
           <Input
             value={auth.username || ''}
             onChange={(e) => onChange({ ...auth, username: e.target.value })}
@@ -82,8 +82,8 @@ export function AuthForm({
       )}
 
       {auth.type === 'bearer' && (
-        <div className="flex items-center gap-2">
-          <Label className="w-[80px] text-right text-sm shrink-0">Token</Label>
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+          <Label className="sm:w-[80px] sm:text-right text-sm shrink-0">Token</Label>
           <Input
             value={auth.token || ''}
             onChange={(e) => onChange({ ...auth, token: e.target.value })}
@@ -94,8 +94,8 @@ export function AuthForm({
       )}
 
       {auth.type === 'header' && (
-        <div className="flex items-center gap-4">
-          <Label className="w-[80px] text-right text-sm shrink-0">Header</Label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Label className="sm:w-[80px] sm:text-right text-sm shrink-0">Header</Label>
           <Input
             value={auth.key || ''}
             onChange={(e) => onChange({ ...auth, key: e.target.value })}

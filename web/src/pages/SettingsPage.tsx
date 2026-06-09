@@ -16,8 +16,8 @@ import { getSettings, updateSettings } from '@/api/client'
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <Label className="w-[140px] text-right text-sm shrink-0 pt-2">{label}</Label>
+    <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+      <Label className="text-sm shrink-0 md:w-[140px] md:text-right md:pt-2">{label}</Label>
       <div className="flex-1">{children}</div>
     </div>
   )
@@ -107,7 +107,7 @@ export default function SettingsPage() {
 
 return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">基本设置</h1>
+      <h1 className="text-lg md:text-xl font-semibold">基本设置</h1>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -142,7 +142,7 @@ return (
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-xs text-muted-foreground ml-3">
+            <span className="text-xs text-muted-foreground ml-0 md:ml-3">
               距离上次检查未超过该时间则跳过
             </span>
           </FormRow>

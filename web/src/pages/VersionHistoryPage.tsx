@@ -42,7 +42,7 @@ export default function VersionHistoryPage() {
         <Button variant="ghost" size="icon" onClick={() => navigate('/')}>
           <ArrowLeft className="w-4 h-4" />
         </Button>
-        <h1 className="text-xl font-semibold">{software?.name} - 版本历史</h1>
+        <h1 className="text-lg md:text-xl font-semibold">{software?.name} - 版本历史</h1>
       </div>
 
       <Separator />
@@ -58,7 +58,7 @@ export default function VersionHistoryPage() {
             <div className="space-y-1">
               {history.map((h, i) => (
                 <div key={h.id}>
-                  <div className="flex items-center justify-between py-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2 gap-1">
                     <div className="flex items-center gap-3">
                       <span className="text-sm font-mono">{h.version}</span>
                       {h.source && (

@@ -32,8 +32,8 @@ const emptyNotify: NotifyForm = {
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <Label className="w-[120px] text-right text-sm shrink-0 pt-2">{label}</Label>
+    <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+      <Label className="text-sm shrink-0 md:w-[120px] md:text-right md:pt-2">{label}</Label>
       <div className="flex-1">{children}</div>
     </div>
   )
@@ -103,7 +103,7 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">通知设置</h1>
+      <h1 className="text-lg md:text-xl font-semibold">通知设置</h1>
 
       <Card>
         <CardContent className="space-y-6 pt-6">

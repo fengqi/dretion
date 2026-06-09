@@ -21,7 +21,7 @@ function SegmentControl<T extends string>({
         <button
           key={opt.value}
           type="button"
-          className={`px-3 py-1.5 text-sm transition-colors ${
+          className={`px-2 md:px-3 py-1.5 text-xs md:text-sm transition-colors ${
             value === opt.value
               ? 'bg-primary text-primary-foreground'
               : 'bg-background text-muted-foreground hover:bg-accent'
@@ -37,8 +37,8 @@ function SegmentControl<T extends string>({
 
 function FormRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <Label className="w-[120px] text-right text-sm shrink-0 pt-2">{label}</Label>
+    <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+      <Label className="text-sm shrink-0 md:w-[120px] md:text-right md:pt-2">{label}</Label>
       <div className="flex-1">{children}</div>
     </div>
   )
@@ -120,9 +120,9 @@ export function ExtractModeSection({
             className="min-h-[60px]"
           />
         </FormRow>
-        <div className="flex items-start gap-3">
-          <Label className="w-[120px] text-right text-sm shrink-0 pt-2">提取结果</Label>
-          <div className="flex-1 flex items-center gap-3">
+        <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+          <Label className="text-sm shrink-0 md:w-[120px] md:text-right md:pt-2">提取结果</Label>
+          <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2">
             <code className="text-sm bg-muted px-2 py-1 rounded min-w-[60px]">
               {testResult || '(等待测试)'}
             </code>

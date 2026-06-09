@@ -157,9 +157,9 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold">软件管理</h1>
+          <h1 className="text-lg md:text-xl font-semibold">软件管理</h1>
           <span className="text-sm text-muted-foreground">{software.length}/{total} 条</span>
         </div>
         <div className="flex items-center gap-2">
@@ -174,8 +174,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="relative flex-1 md:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             value={searchInput}
@@ -214,7 +214,7 @@ export default function DashboardPage() {
             <button
               key={item.value}
               onClick={() => { setStatusFilter(item.value); setCurrentPage(1) }}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+              className={`px-2 md:px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-colors ${
                 statusFilter === item.value
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
@@ -231,7 +231,7 @@ export default function DashboardPage() {
       ) : software.length === 0 ? (
         <p className="text-muted-foreground text-sm">暂无软件，点击"新增软件"开始添加。</p>
       ) : (
-        <div className="border rounded-lg">
+        <div className="border rounded-lg overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
