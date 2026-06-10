@@ -262,14 +262,14 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 
 	version := ""
 	if req.Version != "" {
-		version = req.Version
+		version = service.CleanVersion(req.Version)
 	} else if req.RawOutput != "" {
-		version = strings.TrimSpace(req.RawOutput)
+		version = service.CleanVersion(strings.TrimSpace(req.RawOutput))
 		if software.CurrentVersionConfig != "" {
 			var cfg service.ExtractConfig
 			if err := json.Unmarshal([]byte(software.CurrentVersionConfig), &cfg); err == nil {
 				if v, err := service.ExtractVersion(req.RawOutput, cfg); err == nil {
-					version = v
+					version = service.CleanVersion(v)
 				}
 			}
 		}
@@ -292,8 +292,9 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 		})
 	}
 
-	// agent 上报后通知推送：上报版本与已记录的 latest_version 不同时发送
-	if version != "" && software.LatestVersion != "" && version != software.LatestVersion {
+	// 仅当上报的版本与之前记录的 current_version 不同、且与 latest_version 不同时才发通知
+	// 避免每次 agent 定时上报相同版本时重复推送
+	if version != "" && version != software.CurrentVersion && software.LatestVersion != "" && version != software.LatestVersion {
 		settings, _ := dao.GetSettings()
 		if settings != nil && settings.NotifyChannel != "" {
 			service.SendSoftwareUpdateNotification(software.Name, version, software.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)

@@ -134,7 +134,7 @@ func (s *CheckService) CheckAll(ctx context.Context) []*CheckResult {
 		result := s.CheckSingle(ctx, &list[i])
 		results = append(results, result)
 
-		if settings != nil && !result.Cached && result.LatestVersion != "" && result.CurrentVersion != "" && result.LatestVersion != result.CurrentVersion && settings.NotifyChannel != "" {
+		if settings != nil && !result.Cached && result.LatestVersion != "" && result.CurrentVersion != "" && result.LatestVersion != result.CurrentVersion && list[i].LatestVersion != result.LatestVersion && settings.NotifyChannel != "" {
 			SendSoftwareUpdateNotification(result.Name, result.CurrentVersion, result.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)
 		}
 	}
