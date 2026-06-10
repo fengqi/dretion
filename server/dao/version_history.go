@@ -10,7 +10,7 @@ import (
 
 func CreateVersionHistory(vh *model.VersionHistory) (int64, error) {
 	query := `INSERT INTO version_history (software_id, version, detected_at, source)
-		VALUES (?, ?, datetime('now'), ?)`
+		VALUES (?, ?, datetime('now', 'localtime'), ?)`
 	result, err := GetDB().Exec(query, vh.SoftwareID, vh.Version, vh.Source)
 	if err != nil {
 		return 0, fmt.Errorf("创建版本历史失败: %w", err)

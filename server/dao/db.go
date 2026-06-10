@@ -32,7 +32,7 @@ func InitDB(dataDir, databaseURL string) *sql.DB {
 		}
 
 		var err error
-		db, err = sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+		db, err = sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_timezone=Asia/Shanghai")
 		if err != nil {
 			log.Fatalf("打开数据库失败: %v", err)
 		}
@@ -66,14 +66,14 @@ func migrate() {
 			last_checked_at TEXT NOT NULL DEFAULT '',
 			latest_found_at TEXT NOT NULL DEFAULT '',
 			enabled INTEGER NOT NULL DEFAULT 1,
-			created_at TEXT NOT NULL DEFAULT (datetime('now')),
-			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+			created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 		)`,
 		`CREATE TABLE IF NOT EXISTS version_history (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			software_id INTEGER NOT NULL,
 			version TEXT NOT NULL,
-			detected_at TEXT NOT NULL DEFAULT (datetime('now')),
+			detected_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
 			source TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY (software_id) REFERENCES software_entries(id) ON DELETE CASCADE
 		)`,

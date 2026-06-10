@@ -54,7 +54,7 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		}
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().Format(time.RFC3339)
 
 	// 最新版本
 	var checkCfg model.CheckConfig

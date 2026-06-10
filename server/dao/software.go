@@ -100,7 +100,7 @@ func CreateSoftware(s *model.Software) (int64, error) {
 		 current_version, current_version_type, current_version_config,
 		 latest_version, last_checked_at, latest_found_at,
 		 enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, '', '', '', ?, datetime('now'), datetime('now'))`
+		VALUES (?, ?, ?, ?, ?, ?, ?, '', '', '', ?, datetime('now', 'localtime'), datetime('now', 'localtime'))`
 
 	enabled := 0
 	if s.Enabled {
@@ -122,7 +122,7 @@ func UpdateSoftware(s *model.Software) error {
 	query := `UPDATE software_entries SET
 		name = ?, website = ?, check_type = ?, check_config = ?,
 		current_version = ?, current_version_type = ?, current_version_config = ?,
-		enabled = ?, updated_at = datetime('now')
+		enabled = ?, updated_at = datetime('now', 'localtime')
 		WHERE id = ?`
 
 	enabled := 0
@@ -191,7 +191,7 @@ func ListEnabledSoftware() ([]model.Software, error) {
 
 func UpdateSoftwareLatestVersion(id int64, version string, foundAt string) error {
 	_, err := GetDB().Exec(
-		`UPDATE software_entries SET latest_version = ?, latest_found_at = ?, updated_at = datetime('now') WHERE id = ?`,
+		`UPDATE software_entries SET latest_version = ?, latest_found_at = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`,
 		version, foundAt, id,
 	)
 	return err
@@ -199,7 +199,7 @@ func UpdateSoftwareLatestVersion(id int64, version string, foundAt string) error
 
 func UpdateSoftwareCheckedAt(id int64, checkedAt string) error {
 	_, err := GetDB().Exec(
-		`UPDATE software_entries SET last_checked_at = ?, updated_at = datetime('now') WHERE id = ?`,
+		`UPDATE software_entries SET last_checked_at = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`,
 		checkedAt, id,
 	)
 	return err
@@ -207,7 +207,7 @@ func UpdateSoftwareCheckedAt(id int64, checkedAt string) error {
 
 func UpdateSoftwareCurrentVersion(id int64, version string) error {
 	_, err := GetDB().Exec(
-		`UPDATE software_entries SET current_version = ?, updated_at = datetime('now') WHERE id = ?`,
+		`UPDATE software_entries SET current_version = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`,
 		version, id,
 	)
 	return err

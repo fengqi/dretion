@@ -6,12 +6,21 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/fengqi/dretion/config"
 	"github.com/fengqi/dretion/dao"
 	"github.com/fengqi/dretion/router"
 	"github.com/fengqi/dretion/service"
 )
+
+func init() {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err == nil {
+		time.Local = loc
+	}
+	_ = os.Setenv("TZ", "Asia/Shanghai")
+}
 
 func main() {
 	cfg := config.Load()
