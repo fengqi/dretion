@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { RefreshCw, Pencil, Trash2, Plus, History, Search, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -40,21 +40,47 @@ export default function DashboardPage() {
   const [software, setSoftware] = useState<Software[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
-  const [currentPage, setCurrentPage] = useState(1)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const currentPage = Number(searchParams.get('page')) || 1
+  const statusFilter = searchParams.get('status') || 'all'
+  const debouncedSearch = searchParams.get('q') || ''
   const [pageSize, setPageSize] = useState(10)
   const [deleteTarget, setDeleteTarget] = useState<Software | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [checkingAll, setCheckingAll] = useState(false)
   const [checkingIds, setCheckingIds] = useState<Set<number>>(new Set())
   const [searchInput, setSearchInput] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
   const isFirstRender = useRef(true)
   const { toast } = useToast()
   const toastRef = useRef(toast)
   toastRef.current = toast
   const navigate = useNavigate()
+
+  const updateUrl = (params: Record<string, string | null>) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      for (const [k, v] of Object.entries(params)) {
+        if (v === null) next.delete(k)
+        else next.set(k, v)
+      }
+      return next
+    }, { replace: true })
+  }
+
+  function toSearch(overrides: Record<string, string | null>): string {
+    const p = new URLSearchParams(searchParams)
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v === null) p.delete(k)
+      else p.set(k, v)
+    }
+    if (p.get('page') === '1') p.delete('page')
+    if (p.get('status') === 'all') p.delete('status')
+    if (!p.get('q')) p.delete('q')
+    const s = p.toString()
+    return s ? `/?${s}` : '/'
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -65,8 +91,7 @@ export default function DashboardPage() {
     }
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
-      setDebouncedSearch(searchInput)
-      setCurrentPage(1)
+      updateUrl({ q: searchInput || null, page: null })
     }, 3000)
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -183,8 +208,7 @@ export default function DashboardPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 if (debounceRef.current) clearTimeout(debounceRef.current)
-                setDebouncedSearch(searchInput)
-                setCurrentPage(1)
+                updateUrl({ q: searchInput || null, page: null })
               }
             }}
             placeholder="搜索软件名称..."
@@ -195,8 +219,7 @@ export default function DashboardPage() {
               onClick={() => {
                 setSearchInput('')
                 if (debounceRef.current) clearTimeout(debounceRef.current)
-                setDebouncedSearch('')
-                setCurrentPage(1)
+                updateUrl({ q: null, page: null })
               }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
@@ -211,9 +234,9 @@ export default function DashboardPage() {
             { value: 'uptodate', label: '已最新' },
             { value: 'outdated', label: '有更新' },
           ].map((item) => (
-            <button
+            <Link
               key={item.value}
-              onClick={() => { setStatusFilter(item.value); setCurrentPage(1) }}
+              to={toSearch({ status: item.value === 'all' ? null : item.value, page: null })}
               className={`px-2 md:px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-colors ${
                 statusFilter === item.value
                   ? 'bg-background text-foreground shadow-sm'
@@ -221,7 +244,7 @@ export default function DashboardPage() {
               }`}
             >
               {item.label}
-            </button>
+            </Link>
           ))}
         </div>
       </div>
@@ -281,19 +304,23 @@ export default function DashboardPage() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        onClick={() => navigate(`/software/${s.id}/history`)}
+                        asChild
                         title="版本历史"
                       >
-                        <History className="w-4 h-4" />
+                        <Link to={`/software/${s.id}/history`}>
+                          <History className="w-4 h-4" />
+                        </Link>
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        onClick={() => navigate(`/software/${s.id}/edit`)}
+                        asChild
                         title="编辑"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Link to={`/software/${s.id}/edit`}>
+                          <Pencil className="w-4 h-4" />
+                        </Link>
                       </Button>
                       <Button
                         variant="ghost"
@@ -319,9 +346,17 @@ export default function DashboardPage() {
             variant="outline"
             size="sm"
             disabled={currentPage <= 1}
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            asChild={currentPage > 1}
           >
-            <ChevronLeft className="w-4 h-4" />
+            {currentPage > 1 ? (
+              <Link to={toSearch({ page: String(currentPage - 1) })}>
+                <ChevronLeft className="w-4 h-4" />
+              </Link>
+            ) : (
+              <span>
+                <ChevronLeft className="w-4 h-4" />
+              </span>
+            )}
           </Button>
           <span className="text-sm text-muted-foreground px-3">
             {currentPage} / {totalPages}
@@ -330,9 +365,17 @@ export default function DashboardPage() {
             variant="outline"
             size="sm"
             disabled={currentPage >= totalPages}
-            onClick={() => setCurrentPage((p) => p + 1)}
+            asChild={currentPage < totalPages}
           >
-            <ChevronRight className="w-4 h-4" />
+            {currentPage < totalPages ? (
+              <Link to={toSearch({ page: String(currentPage + 1) })}>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
+            ) : (
+              <span>
+                <ChevronRight className="w-4 h-4" />
+              </span>
+            )}
           </Button>
         </div>
       )}
