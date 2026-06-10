@@ -1,6 +1,5 @@
 #!/bin/sh
 # dretion agent - DO NOT EDIT
-set -e
 
 SOFTWARE_ID=%s
 SOFTWARE_NAME="%s"
