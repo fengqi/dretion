@@ -21,6 +21,20 @@ else
   echo "dretion: need curl or wget" >&2; exit 1
 fi
 
+# base64 encoding helper - try base64 command, fallback to openssl, then sed
+# shellcheck disable=SC2182
+if command -v base64 >/dev/null 2>&1; then
+  _b64_encode() { printf '%%s' "$1" | base64 -w0 2>/dev/null || printf '%%s' "$1" | base64; }
+  B64_TYPE=base64
+elif command -v openssl >/dev/null 2>&1; then
+  _b64_encode() { printf '%%s' "$1" | openssl base64 -A 2>/dev/null || printf '%%s' "$1" | openssl enc -base64 | tr -d '\n'; }
+  B64_TYPE=base64
+else
+  # fallback: manual JSON escaping (handles basic cases)
+  _b64_encode() { printf '%%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  B64_TYPE=raw
+fi
+
 # 1. Self-update
 TMPF=$(mktemp) || TMPF=/tmp/dretion.sh
 TMPF_H=$(mktemp) || TMPF_H=/tmp/dretion_headers
@@ -123,7 +137,13 @@ case "$SRC" in
 esac
 [ -z "$RAWO" ] && { echo "dretion: command output empty"; exit 1; }
 
-# 5. Report raw_output
-BODY=$(printf '{"raw_output":"%%s"}' "$(printf '%%s' "$RAWO" | sed 's/\\/\\\\/g; s/"/\\"/g')")
+# 5. Report raw_output (base64 encoded to avoid JSON escaping issues)
+RAW_B64=$(_b64_encode "$RAWO")
+# shellcheck disable=SC2182
+if [ "$B64_TYPE" = "base64" ]; then
+  BODY=$(printf '{"raw_output_base64":"%%s"}' "$RAW_B64")
+else
+  BODY=$(printf '{"raw_output":"%%s"}' "$RAW_B64")
+fi
 _dl_post "$BODY" "$ENDPOINT/api/software/$SOFTWARE_ID/report"
 echo "dretion: $SOFTWARE_NAME reported"

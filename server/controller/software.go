@@ -2,6 +2,7 @@ package controller
 
 import (
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,8 +29,9 @@ type agentFullConfig struct {
 
 // reportVersionRequest 是 report 接口的请求体
 type reportVersionRequest struct {
-	Version   string `json:"version"`
-	RawOutput string `json:"raw_output"`
+	Version       string `json:"version"`
+	RawOutput     string `json:"raw_output"`
+	RawOutputB64  string `json:"raw_output_base64"`
 }
 
 // extractTestRequest 是 extract-test 和 agent-script/test 的通用请求体
@@ -252,6 +254,13 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
 		return
+	}
+
+	// Decode base64 raw_output if present (agent uses base64 to avoid JSON escaping issues)
+	if req.RawOutputB64 != "" {
+		if b, err := base64.StdEncoding.DecodeString(req.RawOutputB64); err == nil {
+			req.RawOutput = string(b)
+		}
 	}
 
 	software, err := dao.GetSoftwareByID(id)
