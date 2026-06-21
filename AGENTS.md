@@ -53,7 +53,8 @@ web/src/
 ├── api/client.ts              fetch 封装，JSON 对象↔字符串自动转换
 ├── components/                shadcn/ui 组件（不要手写）+ AuthGuard
 │   ├── ExtractModeSection.tsx 提取方式选择 + 提取测试 + AI 提示词一体组件
-│   └── AuthForm.tsx           认证配置表单（Basic/Bearer/Header）
+│   ├── AuthForm.tsx           认证配置表单（Basic/Bearer/Header）
+│   └── switch.tsx             开关组件（启用/禁用）
 ├── layouts/AppLayout.tsx      顶栏 + max-w-[1200px] 居中 + Outlet
 ├── pages/                     页面组件
 ├── routes/                    React Router 配置
@@ -140,6 +141,7 @@ web/src/
 | GET | `/api/software/:id/history` | 版本历史 |
 | POST | `/api/software` | 新增 |
 | PUT | `/api/software/:id` | 编辑 |
+| PUT | `/api/software/:id/enabled` | 切换启用状态，body `{"enabled": true/false}` |
 | DELETE | `/api/software/:id` | 删除 |
 | POST | `/api/software/:id/report` | agent 版本上报，body `{"version"\|"raw_output": "..."}` |
 | GET | `/api/software/:id/agent.sh` | agent 安装脚本（动态生成，Header X-Checksum-Sha1） |
@@ -270,6 +272,7 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - check_config 和 current_version_config 的 `extract_mode` / `extract_regex` / `extract_pipe` 字段由 `extractConfig` struct 统一解析
 - Agent 脚本零外部依赖，JSON 解析用 grep/cut；提取在服务端完成
 - 安装命令为一键式 `curl URL | sh`，token 由服务端动态注入
+- 新建软件默认 `enabled = true`；编辑时若请求未传 `enabled` 则保留旧值，不会被 Go bool 零值覆盖
 
 ## 容易踩的
 
@@ -315,7 +318,7 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - 内容区 `max-width: 1200px` 水平居中
 - 登录页居中表单，max-width 380px
 - 表单使用水平 label-input 布局（label 120px 右对齐，`items-start` + `pt-2`）
-- 仪表盘表格列：名称 / 版本状态（current → latest）/ 状态标签 / 操作（检测 | 历史 | 编辑 | 删除）
+- 仪表盘表格列：名称 / 版本状态（current → latest）/ 状态标签 / 启用开关 / 操作（检测 | 历史 | 编辑 | 删除）
 - 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
 - 最新版本检测和当前部署版本（api/html_scrape）共用 `ExtractModeSection` 组件，提取方式为 regex/pipe/none
 - agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令

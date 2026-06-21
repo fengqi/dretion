@@ -65,6 +65,7 @@ export interface SoftwareInput {
   current_version?: string
   current_version_type: string
   current_version_config?: Record<string, unknown> | null
+  enabled?: boolean
 }
 
 interface SoftwareRaw {
@@ -84,6 +85,7 @@ function normalizeSoftware(raw: SoftwareRaw): Software {
 function toSoftwareBody(data: SoftwareInput) {
   return {
     ...data,
+    enabled: data.enabled,
     check_config: JSON.stringify(data.check_config),
     current_version_config: data.current_version_config ? JSON.stringify(data.current_version_config) : undefined,
   }
@@ -166,6 +168,13 @@ export function updateSoftware(id: number, data: SoftwareInput): Promise<Softwar
 
 export function deleteSoftware(id: number): Promise<void> {
   return request(`/software/${id}`, { method: 'DELETE' })
+}
+
+export function toggleSoftwareEnabled(id: number, enabled: boolean): Promise<void> {
+  return request(`/software/${id}/enabled`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  })
 }
 
 export interface CheckResult {

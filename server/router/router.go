@@ -37,6 +37,7 @@ func New(cfg *config.Config, staticHandler http.Handler) http.Handler {
 		r.Get("/api/software/{id}/history", softwareCtrl.VersionHistory)
 		r.Post("/api/software", softwareCtrl.Create)
 		r.Put("/api/software/{id}", softwareCtrl.Update)
+		r.Put("/api/software/{id}/enabled", softwareCtrl.ToggleEnabled)
 		r.Delete("/api/software/{id}", softwareCtrl.Delete)
 
 		r.Post("/api/software/{id}/report", softwareCtrl.ReportVersion)

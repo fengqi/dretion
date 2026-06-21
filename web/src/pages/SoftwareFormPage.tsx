@@ -276,6 +276,7 @@ export default function SoftwareFormPage() {
         current_version: form.current_version_type === 'manual' ? form.current_version_manual.trim() : undefined,
         current_version_type: form.current_version_type,
         current_version_config: buildCurrentVersionConfig(form),
+        enabled: true,
       }
 
       if (isEdit) {

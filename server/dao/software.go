@@ -212,3 +212,22 @@ func UpdateSoftwareCurrentVersion(id int64, version string) error {
 	)
 	return err
 }
+
+func UpdateSoftwareEnabled(id int64, enabled bool) error {
+	v := 0
+	if enabled {
+		v = 1
+	}
+	result, err := GetDB().Exec(
+		`UPDATE software_entries SET enabled = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`,
+		v, id,
+	)
+	if err != nil {
+		return err
+	}
+	rows, _ := result.RowsAffected()
+	if rows == 0 {
+		return fmt.Errorf("软件不存在")
+	}
+	return nil
+}

@@ -198,6 +198,9 @@ func (c *SoftwareController) Update(w http.ResponseWriter, r *http.Request) {
 	if _, ok := rawFields["current_version"]; !ok {
 		req.CurrentVersion = existing.CurrentVersion
 	}
+	if _, ok := rawFields["enabled"]; !ok {
+		req.Enabled = existing.Enabled
+	}
 	if _, ok := rawFields["current_version_config"]; !ok {
 		req.CurrentVersionConfig = existing.CurrentVersionConfig
 	}
@@ -241,6 +244,35 @@ func (c *SoftwareController) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"id": fmt.Sprintf("%d", id)})
+}
+
+type toggleEnabledRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (c *SoftwareController) ToggleEnabled(w http.ResponseWriter, r *http.Request) {
+	id := cast.ToInt64(chi.URLParam(r, "id"))
+	if id == 0 {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "无效的 ID")
+		return
+	}
+
+	var req toggleEnabledRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "请求格式无效")
+		return
+	}
+
+	if err := dao.UpdateSoftwareEnabled(id, req.Enabled); err != nil {
+		if err.Error() == "软件不存在" {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		} else {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": req.Enabled})
 }
 
 func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Request) {

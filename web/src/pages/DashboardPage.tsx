@@ -4,6 +4,7 @@ import { RefreshCw, Pencil, Trash2, Plus, History, Search, X, ChevronLeft, Chevr
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui/dialog'
 
 import { useToast } from '@/hooks/use-toast'
-import { listSoftware, checkSoftware, checkAll, deleteSoftware, Software, type CheckResult } from '@/api/client'
+import { listSoftware, checkSoftware, checkAll, deleteSoftware, toggleSoftwareEnabled, Software, type CheckResult } from '@/api/client'
 
 function statusBadge(software: Software) {
   const cv = software.current_version?.replace(/^[vV]/, '')
@@ -180,6 +181,17 @@ export default function DashboardPage() {
     }
   }
 
+  const handleToggleEnabled = async (id: number, enabled: boolean) => {
+    try {
+      await toggleSoftwareEnabled(id, enabled)
+      setSoftware((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, enabled: enabled ? 1 : 0 } : s))
+      )
+    } catch (err) {
+      toast({ variant: 'destructive', title: '操作失败', description: String(err) })
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -261,6 +273,7 @@ export default function DashboardPage() {
                 <TableHead>名称</TableHead>
                 <TableHead>版本状态</TableHead>
                 <TableHead>状态标签</TableHead>
+                <TableHead className="w-[60px]">启用</TableHead>
                 <TableHead className="w-[180px]">操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -288,6 +301,12 @@ export default function DashboardPage() {
                     </div>
                   </TableCell>
                   <TableCell>{statusBadge(s)}</TableCell>
+                  <TableCell>
+                    <Switch
+                      checked={!!s.enabled}
+                      onCheckedChange={(v) => handleToggleEnabled(s.id, v)}
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
                       <Button
