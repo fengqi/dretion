@@ -87,13 +87,15 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 			} else {
 				cv = CleanVersion(cv)
 				software.CurrentVersion = cv
+				result.CurrentVersion = cv
 				if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
 					log.Printf("[检测 %s] 更新当前版本失败: %v", software.Name, err)
 				}
 			}
 		}
+	} else {
+		result.CurrentVersion = software.CurrentVersion
 	}
-	result.CurrentVersion = software.CurrentVersion
 
 	// 只有最新版本相对当前记录发生变化时才写入
 	if latestVersion != "" && (software.LatestVersion == "" || software.LatestVersion != latestVersion) {
