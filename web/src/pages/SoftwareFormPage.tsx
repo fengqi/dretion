@@ -15,6 +15,7 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { ExtractModeSection } from '@/components/ExtractModeSection'
 import { AuthForm, SegmentControl, AuthConfig } from '@/components/AuthForm'
+import { copyToClipboard } from '@/lib/utils'
 import { createSoftware, updateSoftware, getSoftware, getSettings, testAgentExtraction, checkPreview, SoftwareInput } from '@/api/client'
 
 type CheckType = 'github_release' | 'api' | 'html_scrape'
@@ -430,10 +431,10 @@ export default function SoftwareFormPage() {
   })
 
   const copyInstallScript = async (cmd: string) => {
-    try {
-      await navigator.clipboard.writeText(cmd)
+    const ok = await copyToClipboard(cmd)
+    if (ok) {
       toast({ title: '安装命令已复制' })
-    } catch {
+    } else {
       toast({ variant: 'destructive', title: '复制失败' })
     }
   }

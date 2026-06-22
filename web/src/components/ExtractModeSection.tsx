@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
+import { copyToClipboard } from '@/lib/utils'
 
 type ExtractMode = 'regex' | 'pipe' | 'none'
 
@@ -71,11 +72,11 @@ export function ExtractModeSection({
 }) {
   const { toast } = useToast()
 
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
+  const copyPrompt = async (text: string) => {
+    const ok = await copyToClipboard(text)
+    if (ok) {
       toast({ title: 'AI 提示词已复制' })
-    } catch {
+    } else {
       toast({ variant: 'destructive', title: '复制失败' })
     }
   }
@@ -139,7 +140,7 @@ export function ExtractModeSection({
                 variant="outline"
                 size="sm"
                 className="absolute top-2 right-2 z-10"
-                onClick={() => copyToClipboard(prompt)}
+                onClick={() => copyPrompt(prompt)}
               >
                 复制
               </Button>
