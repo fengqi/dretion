@@ -339,21 +339,10 @@ export default function SoftwareFormPage() {
       return
     }
     try {
-      const checkConfig: Record<string, unknown> = {}
-      if (form.check_type === 'github_release') {
-        checkConfig.repo = form.check_repo
-      } else {
-        checkConfig.url = form.check_url
-        checkConfig.method = form.check_method
-        if (form.check_body) checkConfig.body = form.check_body
-        if (form.check_auth.type !== 'none') checkConfig.auth = form.check_auth
-      }
-      if (form.check_extract_regex) checkConfig.extract_regex = form.check_extract_regex
-      if (form.check_extract_pipe) checkConfig.extract_pipe = form.check_extract_pipe
-
+      const config = buildCheckConfig(form)
       const res = await checkPreview({
         check_type: form.check_type,
-        check_config: checkConfig,
+        check_config: config,
         extract_mode: form.check_extract_mode,
       })
       set({ check_sample_output: res.raw_output, check_test_result: res.result || res.error || '(提取失败)' })
