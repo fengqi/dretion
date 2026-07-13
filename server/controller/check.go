@@ -40,7 +40,7 @@ func (c *CheckController) CheckSingle(w http.ResponseWriter, r *http.Request) {
 
 func (c *CheckController) CheckAll(w http.ResponseWriter, r *http.Request) {
 	ctx := service.ContextWithBrowserHeaders(context.Background(), r.Header)
-	results := c.CheckSvc.CheckAll(ctx)
+	results := c.CheckSvc.CheckAll(ctx, true)
 	writeJSON(w, http.StatusOK, results)
 }
 

@@ -46,7 +46,7 @@ func (s *Scheduler) Start() {
 		s.mu.Unlock()
 
 		ctx := context.Background()
-		results := s.checkSvc.CheckAll(ctx)
+		results := s.checkSvc.CheckAll(ctx, false)
 		log.Printf("定时全量检测完成，共 %d 条结果", len(results))
 	})
 	s.cron.Start()
