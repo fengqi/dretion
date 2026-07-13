@@ -111,6 +111,7 @@ WantedBy=timers.target
 TIMEREOF
         SUDO systemctl daemon-reload
         SUDO systemctl enable --now "dretion-$SOFTWARE_ID.timer"
+        (crontab -l 2>/dev/null | grep -v -F "$0") | crontab - 2>/dev/null || true
         echo "dretion: schedule updated to $FREQ (systemd)"
       fi
     fi
