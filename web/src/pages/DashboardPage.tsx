@@ -50,7 +50,7 @@ export default function DashboardPage() {
   const [deleting, setDeleting] = useState(false)
   const [checkingAll, setCheckingAll] = useState(false)
   const [checkingIds, setCheckingIds] = useState<Set<number>>(new Set())
-  const [searchInput, setSearchInput] = useState('')
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') || '')
 
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
   const isFirstRender = useRef(true)
