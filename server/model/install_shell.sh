@@ -46,8 +46,10 @@ chmod +x "$AGENT_FILE"
 
 case "$OS" in
   alpine)
-    SUDO cp "$AGENT_FILE" "/etc/periodic/$PERIODIC_DIR/dretion-$SOFTWARE_ID"
-    echo "alpine: /etc/periodic/$PERIODIC_DIR/ installed"
+    SUDO mkdir -p "/etc/periodic/$PERIODIC_DIR"
+    # 软链指向 ~/.local/bin/dretion.sh，自更新只需更新一份文件
+    SUDO ln -sf "$AGENT_FILE" "/etc/periodic/$PERIODIC_DIR/dretion-$SOFTWARE_ID"
+    echo "alpine: /etc/periodic/$PERIODIC_DIR/ installed (symlink)"
     ;;
   ubuntu|debian)
     SUDO tee "/etc/systemd/system/dretion-$SOFTWARE_ID.service" > /dev/null << UNITEOF

@@ -5,6 +5,7 @@ SOFTWARE_ID=%s
 SOFTWARE_NAME="%s"
 TOKEN="%s"
 ENDPOINT="%s"
+AGENT_FILE="$HOME/.local/bin/dretion.sh"
 
 # download helpers - use curl or wget
 if command -v curl >/dev/null 2>&1; then
@@ -84,15 +85,19 @@ SUDO() { if IS_ROOT; then "$@"; else sudo "$@"; fi; }
 
 case "$OS" in
   alpine)
+    LINK="/etc/periodic/$SCHED_DIR/dretion-$SOFTWARE_ID"
+    # 兼容历史版本：软链和普通文件都算存在
     FOUND=""
     for d in daily weekly monthly; do
-      if [ -f "/etc/periodic/$d/dretion-$SOFTWARE_ID" ]; then
+      if [ -e "/etc/periodic/$d/dretion-$SOFTWARE_ID" ]; then
         FOUND="$d"; break
       fi
     done
-    if [ "$FOUND" != "$SCHED_DIR" ]; then
-      SUDO cp "$0" "/etc/periodic/$SCHED_DIR/dretion-$SOFTWARE_ID"
-      [ -n "$FOUND" ] && SUDO rm -f "/etc/periodic/$FOUND/dretion-$SOFTWARE_ID"
+    # 需要更新：频率切换，或旧版是普通文件而非软链（顺带迁移到软链方案）
+    if [ "$FOUND" != "$SCHED_DIR" ] || [ ! -L "$LINK" ]; then
+      SUDO mkdir -p "/etc/periodic/$SCHED_DIR"
+      SUDO ln -sf "$AGENT_FILE" "$LINK"
+      [ -n "$FOUND" ] && [ "$FOUND" != "$SCHED_DIR" ] && SUDO rm -f "/etc/periodic/$FOUND/dretion-$SOFTWARE_ID"
       echo "dretion: schedule updated to $FREQ (alpine)"
     fi
     ;;
@@ -131,10 +136,12 @@ TIMEREOF
 esac
 
 # 4. Execute command
+# 用 sh -c 执行命令字符串，避免 $CMD 无引号时被 word splitting 拆错参数
+# （命令含空格路径、带引号参数时会出问题）
 case "$SRC" in
-  stdout) RAWO=$($CMD 2>/dev/null) ;;
-  stderr) RAWO=$($CMD 2>&1 >/dev/null) ;;
-  *)      RAWO=$($CMD 2>&1) ;;
+  stdout) RAWO=$(sh -c "$CMD" 2>/dev/null) ;;
+  stderr) RAWO=$(sh -c "$CMD" 2>&1 >/dev/null) ;;
+  *)      RAWO=$(sh -c "$CMD" 2>&1) ;;
 esac
 [ -z "$RAWO" ] && { echo "dretion: command output empty"; exit 1; }
 
