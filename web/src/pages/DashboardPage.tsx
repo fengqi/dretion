@@ -281,19 +281,22 @@ export default function DashboardPage() {
               {software.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell className="font-medium">{s.name}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2 text-sm">
+                  <TableCell className="max-w-[300px]">
+                    <div className="flex items-center gap-2 text-sm min-w-0">
                       {s.current_version ? (
-                        <span className="text-muted-foreground">{s.current_version}</span>
+                        <span className="text-muted-foreground truncate max-w-[130px]" title={s.current_version}>{s.current_version}</span>
                       ) : (
                         <span className="text-muted-foreground italic">—</span>
                       )}
                       {s.latest_version && (
                         <>
                           {s.current_version && s.current_version !== s.latest_version && (
-                            <span className="text-muted-foreground">→</span>
+                            <span className="text-muted-foreground shrink-0">→</span>
                           )}
-                          <span className={s.current_version !== s.latest_version ? 'text-foreground' : 'text-muted-foreground'}>
+                          <span
+                            className={`truncate max-w-[130px] ${s.current_version !== s.latest_version ? 'text-foreground' : 'text-muted-foreground'}`}
+                            title={s.latest_version}
+                          >
                             {s.latest_version}
                           </span>
                         </>
