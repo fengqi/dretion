@@ -39,41 +39,60 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		return result
 	}
 
-	// 检测间隔
-	if settings.CheckCacheMinutes > 0 && software.LastCheckedAt != "" {
-		if software.CurrentVersion != "" && software.LatestVersion != "" {
-			lastChecked, err := time.Parse(time.RFC3339, software.LastCheckedAt)
-			if err != nil {
-				log.Printf("[检测 %s] 最后检测时间解析失败: %v", software.LastCheckedAt, err)
-			} else if time.Since(lastChecked) < time.Duration(settings.CheckCacheMinutes)*time.Minute {
-				result.Cached = true
-				result.LatestVersion = software.LatestVersion
-				result.CurrentVersion = software.CurrentVersion
-				return result
+	// 检测缓存：仅作用于远程最新版本获取，当前部署版本每次检测都重新获取
+	if settings.CheckCacheMinutes > 0 && software.LastCheckedAt != "" && software.LatestVersion != "" {
+		lastChecked, err := time.Parse(time.RFC3339, software.LastCheckedAt)
+		if err != nil {
+			log.Printf("[检测 %s] 最后检测时间解析失败: %v", software.LastCheckedAt, err)
+		} else if time.Since(lastChecked) < time.Duration(settings.CheckCacheMinutes)*time.Minute {
+			result.Cached = true
+		}
+	}
+
+	var latestVersion string
+	if result.Cached {
+		latestVersion = software.LatestVersion
+	} else {
+		now := time.Now().Format(time.RFC3339)
+
+		// 最新版本
+		var checkCfg model.CheckConfig
+		if software.CheckConfig != "" {
+			if err := json.Unmarshal([]byte(software.CheckConfig), &checkCfg); err != nil {
+				log.Printf("[检测 %s] 解析 check_config 失败: %v", software.Name, err)
 			}
 		}
-	}
 
-	now := time.Now().Format(time.RFC3339)
+		lv, err := fetchLatestVersion(ctx, software.CheckType, &checkCfg)
+		if err != nil {
+			result.Error = err.Error()
+			log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
+			return result
+		}
+		latestVersion = CleanVersion(lv)
 
-	// 最新版本
-	var checkCfg model.CheckConfig
-	if software.CheckConfig != "" {
-		if err := json.Unmarshal([]byte(software.CheckConfig), &checkCfg); err != nil {
-			log.Printf("[检测 %s] 解析 check_config 失败: %v", software.Name, err)
+		// 只有最新版本相对当前记录发生变化时才写入
+		if latestVersion != "" && (software.LatestVersion == "" || software.LatestVersion != latestVersion) {
+			vh := &model.VersionHistory{
+				SoftwareID: software.ID,
+				Version:    latestVersion,
+				Source:     software.CheckType,
+			}
+			if _, err := dao.CreateVersionHistory(vh); err != nil {
+				log.Printf("[检测 %s] 写入版本历史失败: %v", software.Name, err)
+			}
+		}
+
+		if err := dao.UpdateSoftwareLatestVersion(software.ID, latestVersion, now); err != nil {
+			log.Printf("[检测 %s] 写入最新版本失败: %v", software.Name, err)
+		}
+		if err := dao.UpdateSoftwareCheckedAt(software.ID, now); err != nil {
+			log.Printf("[检测 %s] 更新检测时间失败: %v", software.Name, err)
 		}
 	}
-
-	latestVersion, err := fetchLatestVersion(ctx, software.CheckType, &checkCfg)
-	if err != nil {
-		result.Error = err.Error()
-		log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
-		return result
-	}
-	latestVersion = CleanVersion(latestVersion)
 	result.LatestVersion = latestVersion
 
-	// 当前版本
+	// 当前版本：manual/agent 之外，每次检测都重新获取，不受缓存影响
 	if software.CurrentVersionType != "manual" && software.CurrentVersionType != "agent" {
 		if software.CurrentVersionConfig != "" {
 			var curCfg model.CheckConfig
@@ -95,25 +114,6 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 		}
 	} else {
 		result.CurrentVersion = software.CurrentVersion
-	}
-
-	// 只有最新版本相对当前记录发生变化时才写入
-	if latestVersion != "" && (software.LatestVersion == "" || software.LatestVersion != latestVersion) {
-		vh := &model.VersionHistory{
-			SoftwareID: software.ID,
-			Version:    latestVersion,
-			Source:     software.CheckType,
-		}
-		if _, err := dao.CreateVersionHistory(vh); err != nil {
-			log.Printf("[检测 %s] 写入版本历史失败: %v", software.Name, err)
-		}
-	}
-
-	if err := dao.UpdateSoftwareLatestVersion(software.ID, latestVersion, now); err != nil {
-		log.Printf("[检测 %s] 写入最新版本失败: %v", software.Name, err)
-	}
-	if err := dao.UpdateSoftwareCheckedAt(software.ID, now); err != nil {
-		log.Printf("[检测 %s] 更新检测时间失败: %v", software.Name, err)
 	}
 
 	return result

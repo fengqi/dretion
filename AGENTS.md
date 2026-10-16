@@ -228,13 +228,13 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 
 ### 检测缓存
 
-缓存检查在 HTTP 请求之后、DB 写入之前执行。仅当 `software_entries` 中 `current_version` 和 `latest_version` 都非空时才进入缓存判断：
+缓存仅作用于**远程最新版本获取**；当前部署版本（api/html_scrape）每次检测都重新获取并落库，不受缓存影响。缓存检查在远程 HTTP 请求之前执行：
 
 1. 读取 `check_cache_minutes`
-2. 两个版本都不为空且 `last_checked_at` 距现在 ≤ 缓存时间 → 跳过落库，返回已获取的版本
-3. 任一为空或超时 → 执行完整检测并更新 `last_checked_at`
+2. `latest_version` 非空且 `last_checked_at` 距现在 ≤ 缓存时间 → 跳过远程检测，使用已缓存的最新版本；当前部署版本仍重新获取
+3. `latest_version` 为空或超时 → 执行完整检测并更新 `last_checked_at`
 
-检测失败（网络错误等）不更新 `last_checked_at`，允许立即重试。
+远程检测失败（网络错误等）不更新 `last_checked_at`，允许立即重试；缓存命中时也不更新 `last_checked_at`（远程未重新检测）。
 版本历史 `detected_at` 只在该版本与 `software_entries.latest_version` 不同时才写入。
 
 ### 浏览器头透传

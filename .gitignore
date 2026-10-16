@@ -1,6 +1,7 @@
 # Build
 server/dretion
 server/dretion.db*
+server/vendor
 dretion.db*
 web/dist/
 web/node_modules/
