@@ -69,7 +69,7 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 			log.Printf("[检测 %s] 最新版本获取失败: %v", software.Name, err)
 			return result
 		}
-		latestVersion = CleanVersion(lv)
+		latestVersion = model.CleanVersion(lv)
 
 		// 只有最新版本相对当前记录发生变化时才写入
 		if latestVersion != "" && (software.LatestVersion == "" || software.LatestVersion != latestVersion) {
@@ -104,7 +104,7 @@ func (s *CheckService) CheckSingle(ctx context.Context, software *model.Software
 			if cvErr != nil {
 				log.Printf("[检测 %s] 当前版本获取失败: %v", software.Name, cvErr)
 			} else {
-				cv = CleanVersion(cv)
+				cv = model.CleanVersion(cv)
 				software.CurrentVersion = cv
 				result.CurrentVersion = cv
 				if err := dao.UpdateSoftwareCurrentVersion(software.ID, cv); err != nil {
@@ -136,7 +136,7 @@ func (s *CheckService) CheckAll(ctx context.Context, manual bool) []*CheckResult
 		result := s.CheckSingle(ctx, &list[i])
 		results = append(results, result)
 
-		if !manual && settings != nil && !result.Cached && result.LatestVersion != "" && result.CurrentVersion != "" && result.LatestVersion != result.CurrentVersion && list[i].LatestVersion != result.LatestVersion && settings.NotifyChannel != "" {
+		if !manual && settings != nil && !result.Cached && model.CompareVersions(result.CurrentVersion, result.LatestVersion) == model.StatusOutdated && list[i].LatestVersion != result.LatestVersion && settings.NotifyChannel != "" {
 			SendSoftwareUpdateNotification(result.Name, result.CurrentVersion, result.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)
 		}
 	}

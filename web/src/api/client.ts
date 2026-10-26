@@ -52,7 +52,8 @@ export interface Software {
   latest_version: string
   last_checked_at: string
   latest_found_at: string
-  enabled: number
+  status: 'unknown' | 'current' | 'outdated'
+  enabled: boolean
   created_at: string
   updated_at: string
 }

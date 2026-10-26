@@ -1,4 +1,4 @@
-package service
+package model
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 )
 
+// VersionStatus 版本状态
 type VersionStatus int
 
 const (
@@ -26,6 +27,9 @@ func (s VersionStatus) String() string {
 	}
 }
 
+// CompareVersions 比较当前部署版本与最新版本。
+// 只有最新版本严格大于当前版本才算「有更新」：官方最新版本抓取可能滞后，
+// 当前版本反而更高时说明已经部署了更新的版本，视为已最新。
 func CompareVersions(current, latest string) VersionStatus {
 	if current == "" {
 		return StatusUnknown

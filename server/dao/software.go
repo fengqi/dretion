@@ -17,35 +17,15 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 		args = append(args, "%"+search+"%")
 	}
 
-	switch status {
-	case "outdated":
-		where += " AND latest_version != '' AND current_version != '' AND current_version != latest_version"
-	case "untracked":
-		where += " AND current_version = ''"
-	case "uptodate":
-		where += " AND current_version != '' AND current_version = latest_version"
-	}
-
-	offset := (page - 1) * pageSize
-
-	// total count
-	var total int
-	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM software_entries WHERE %s`, where)
-	if err := GetDB().QueryRow(countQuery, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("查询软件总数失败: %w", err)
-	}
-
 	query := fmt.Sprintf(`SELECT id, name, website, check_type, check_config,
 		current_version, current_version_type, current_version_config,
 		latest_version, last_checked_at, latest_found_at,
 		enabled, created_at, updated_at
 		FROM software_entries
 		WHERE %s
-		ORDER BY updated_at DESC
-		LIMIT ? OFFSET ?`, where)
+		ORDER BY updated_at DESC`, where)
 
-	queryArgs := append(args, pageSize, offset)
-	rows, err := GetDB().Query(query, queryArgs...)
+	rows, err := GetDB().Query(query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("查询软件列表失败: %w", err)
 	}
@@ -64,9 +44,49 @@ func ListSoftware(search string, status string, page int, pageSize int) ([]model
 			return nil, 0, fmt.Errorf("扫描软件行失败: %w", err)
 		}
 		s.Enabled = enabled == 1
+		s.Status = model.CompareVersions(s.CurrentVersion, s.LatestVersion).String()
 		list = append(list, s)
 	}
-	return list, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	// 版本状态要按 semver 语义比较（当前版本可能高于最新版本），SQL 的字符串比对会误判，
+	// 因此在 Go 层过滤后再分页。
+	if wanted, ok := statusFilter(status); ok {
+		filtered := make([]model.Software, 0, len(list))
+		for _, s := range list {
+			if s.Status == wanted {
+				filtered = append(filtered, s)
+			}
+		}
+		list = filtered
+	}
+
+	total := len(list)
+
+	start := (page - 1) * pageSize
+	if start > total {
+		start = total
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return list[start:end], total, nil
+}
+
+// statusFilter 把列表筛选参数映射为 VersionStatus 的字符串值
+func statusFilter(status string) (string, bool) {
+	switch status {
+	case "outdated":
+		return model.StatusOutdated.String(), true
+	case "uptodate":
+		return model.StatusCurrent.String(), true
+	case "untracked":
+		return model.StatusUnknown.String(), true
+	}
+	return "", false
 }
 
 func GetSoftwareByID(id int64) (*model.Software, error) {
@@ -91,6 +111,7 @@ func GetSoftwareByID(id int64) (*model.Software, error) {
 		return nil, fmt.Errorf("查询软件失败: %w", err)
 	}
 	s.Enabled = enabled == 1
+	s.Status = model.CompareVersions(s.CurrentVersion, s.LatestVersion).String()
 	return &s, nil
 }
 

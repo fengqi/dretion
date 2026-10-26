@@ -26,15 +26,13 @@ import { useToast } from '@/hooks/use-toast'
 import { listSoftware, checkSoftware, checkAll, deleteSoftware, toggleSoftwareEnabled, Software, type CheckResult } from '@/api/client'
 
 function statusBadge(software: Software) {
-  const cv = software.current_version?.replace(/^[vV]/, '')
-  const lv = software.latest_version?.replace(/^[vV]/, '')
-  if (!cv) {
-    return <Badge variant="secondary" className="bg-amber-100 text-amber-800 hover:bg-amber-100 whitespace-nowrap">待确认</Badge>
-  }
-  if (cv === lv) {
+  if (software.status === 'current') {
     return <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100 whitespace-nowrap">已最新</Badge>
   }
-  return <Badge variant="secondary" className="bg-red-100 text-red-800 hover:bg-red-100 whitespace-nowrap">有更新</Badge>
+  if (software.status === 'outdated') {
+    return <Badge variant="secondary" className="bg-red-100 text-red-800 hover:bg-red-100 whitespace-nowrap">有更新</Badge>
+  }
+  return <Badge variant="secondary" className="bg-amber-100 text-amber-800 hover:bg-amber-100 whitespace-nowrap">待确认</Badge>
 }
 
 export default function DashboardPage() {
@@ -185,7 +183,7 @@ export default function DashboardPage() {
     try {
       await toggleSoftwareEnabled(id, enabled)
       setSoftware((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, enabled: enabled ? 1 : 0 } : s))
+        prev.map((s) => (s.id === id ? { ...s, enabled } : s))
       )
     } catch (err) {
       toast({ variant: 'destructive', title: '操作失败', description: String(err) })
@@ -290,11 +288,11 @@ export default function DashboardPage() {
                       )}
                       {s.latest_version && (
                         <>
-                          {s.current_version && s.current_version !== s.latest_version && (
+                          {s.status === 'outdated' && (
                             <span className="text-muted-foreground shrink-0">→</span>
                           )}
                           <span
-                            className={`truncate max-w-[130px] ${s.current_version !== s.latest_version ? 'text-foreground' : 'text-muted-foreground'}`}
+                            className={`truncate max-w-[130px] ${s.status === 'outdated' ? 'text-foreground' : 'text-muted-foreground'}`}
                             title={s.latest_version}
                           >
                             {s.latest_version}
@@ -306,7 +304,7 @@ export default function DashboardPage() {
                   <TableCell>{statusBadge(s)}</TableCell>
                   <TableCell>
                     <Switch
-                      checked={!!s.enabled}
+                      checked={s.enabled}
                       onCheckedChange={(v) => handleToggleEnabled(s.id, v)}
                     />
                   </TableCell>

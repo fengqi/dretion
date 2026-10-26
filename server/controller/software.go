@@ -29,9 +29,9 @@ type agentFullConfig struct {
 
 // reportVersionRequest 是 report 接口的请求体
 type reportVersionRequest struct {
-	Version       string `json:"version"`
-	RawOutput     string `json:"raw_output"`
-	RawOutputB64  string `json:"raw_output_base64"`
+	Version      string `json:"version"`
+	RawOutput    string `json:"raw_output"`
+	RawOutputB64 string `json:"raw_output_base64"`
 }
 
 // extractTestRequest 是 extract-test 和 agent-script/test 的通用请求体
@@ -303,14 +303,14 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 
 	version := ""
 	if req.Version != "" {
-		version = service.CleanVersion(req.Version)
+		version = model.CleanVersion(req.Version)
 	} else if req.RawOutput != "" {
-		version = service.CleanVersion(strings.TrimSpace(req.RawOutput))
+		version = model.CleanVersion(strings.TrimSpace(req.RawOutput))
 		if software.CurrentVersionConfig != "" {
 			var cfg service.ExtractConfig
 			if err := json.Unmarshal([]byte(software.CurrentVersionConfig), &cfg); err == nil {
 				if v, err := service.ExtractVersion(req.RawOutput, cfg); err == nil {
-					version = service.CleanVersion(v)
+					version = model.CleanVersion(v)
 				}
 			}
 		}
@@ -333,9 +333,9 @@ func (c *SoftwareController) ReportVersion(w http.ResponseWriter, r *http.Reques
 		})
 	}
 
-	// 仅当上报的版本与之前记录的 current_version 不同、且与 latest_version 不同时才发通知
-	// 避免每次 agent 定时上报相同版本时重复推送
-	if version != "" && version != software.CurrentVersion && software.LatestVersion != "" && version != software.LatestVersion {
+	// 仅当上报的版本与之前记录的 current_version 不同、且确实低于 latest_version 时才发通知
+	// 避免每次 agent 定时上报相同版本时重复推送，也避免上报版本高于最新版本时误报
+	if version != "" && version != software.CurrentVersion && model.CompareVersions(version, software.LatestVersion) == model.StatusOutdated {
 		settings, _ := dao.GetSettings()
 		if settings != nil && settings.NotifyChannel != "" {
 			service.SendSoftwareUpdateNotification(software.Name, version, software.LatestVersion, settings.NotifyChannel, settings.NotifyConfig)

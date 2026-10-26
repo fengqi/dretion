@@ -37,7 +37,7 @@ server/
 ├── config/                    环境变量读取
 ├── router/                    路由注册 + 中间件挂载
 ├── controller/                参数校验、调用 service、写响应
-├── service/                   业务逻辑（检测、提取、版本比较、调度、通知）
+├── service/                   业务逻辑（检测、提取、调度、通知）
 │   ├── fetcher.go             HTTP 请求 + 浏览器头透传
 │   ├── extract_version.go     通用提取（regex/pipe/none）
 │   ├── extractor.go           JSONPath + CSS 选择器
@@ -46,7 +46,7 @@ server/
 │   ├── notify.go              通知推送（ntfy/Gotify/Bark/Server酱³）
 │   └── scheduler.go           cron 调度
 ├── dao/                       SQLite 操作
-├── model/                     数据结构（Software, Settings, VersionHistory）
+├── model/                     数据结构（Software, Settings, VersionHistory）+ 版本比较（version.go）
 └── middleware/                 CORS、Bearer 认证
 
 web/src/
@@ -220,11 +220,14 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 
 | 状态 | 颜色 | 条件 |
 |------|------|------|
-| 已最新 | 🟢 绿 | `currentVersion == latestVersion` |
-| 有更新 | 🔴 红 | 两者都有值且不相等 |
-| 待确认 | 🟡 黄 | `currentVersion` 为空 |
+| 已最新 | 🟢 绿 | `currentVersion >= latestVersion`（当前版本不低于最新版本，官方版本抓取滞后也算已最新） |
+| 有更新 | 🔴 红 | `currentVersion < latestVersion` |
+| 待确认 | 🟡 黄 | `currentVersion` 或 `latestVersion` 为空 / 无法解析 |
 
-版本比较使用 `github.com/Masterminds/semver/v3`。
+版本比较使用 `github.com/Masterminds/semver/v3`，实现见 `model/version.go` 的 `CompareVersions`。
+
+- 该状态由后端派生，`GET /api/software` 和 `GET /api/software/:id` 返回的每条记录带 `status` 字段（`unknown` / `current` / `outdated`），前端徽章直接读该字段，不再自行比对字符串。
+- 列表筛选 `?status=` 的三个取值（`untracked` / `uptodate` / `outdated`）分别对应上述三种状态。因 SQLite 无法做 semver 比较，`dao.ListSoftware` 在 Go 层完成状态过滤和分页。
 
 ### 检测缓存
 
@@ -322,4 +325,4 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
 - 最新版本检测和当前部署版本（api/html_scrape）共用 `ExtractModeSection` 组件，提取方式为 regex/pipe/none
 - agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令
-- 通知设置（ntfy/Gotify/Bark/Server酱³）在检测到新版本时自动推送通知
+- 通知设置（ntfy/Gotify/Bark/Server酱³）在检测到新版本时自动推送通知；判定条件为 `CompareVersions(current, latest) == outdated`，当前版本不低于最新版本时不推送

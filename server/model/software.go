@@ -15,6 +15,9 @@ type Software struct {
 	Enabled              bool   `json:"enabled"`
 	CreatedAt            string `json:"created_at"`
 	UpdatedAt            string `json:"updated_at"`
+
+	// Status 派生字段不入库：unknown / current / outdated
+	Status string `json:"status"`
 }
 
 type VersionHistory struct {
