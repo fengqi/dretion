@@ -220,9 +220,9 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 
 | 状态 | 颜色 | 条件 |
 |------|------|------|
-| 已最新 | 🟢 绿 | `currentVersion >= latestVersion`（当前版本不低于最新版本，官方版本抓取滞后也算已最新） |
-| 有更新 | 🔴 红 | `currentVersion < latestVersion` |
-| 待确认 | 🟡 黄 | `currentVersion` 或 `latestVersion` 为空 / 无法解析 |
+| 已最新 | 🟢 绿 | `currentVersion >= latestVersion`（当前版本不低于最新版本，官方版本抓取滞后也算已最新）；非 semver 格式（如 MinIO 的 `RELEASE.日期T时间Z`）时字符串相等（CleanVersion 归一化后） |
+| 有更新 | 🔴 红 | `currentVersion < latestVersion`；或版本号无法解析为 semver 且字符串不相等（版本变了，报有更新而非待确认，避免漏发通知） |
+| 待确认 | 🟡 黄 | `currentVersion` 或 `latestVersion` 为空 |
 
 版本比较使用 `github.com/Masterminds/semver/v3`，实现见 `model/version.go` 的 `CompareVersions`。
 
