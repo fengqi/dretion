@@ -67,6 +67,20 @@ func (c *SettingsController) Update(w http.ResponseWriter, r *http.Request) {
 	if _, ok := rawFields["page_size"]; ok {
 		existing.PageSize = req.PageSize
 	}
+	if _, ok := rawFields["http_timeout_seconds"]; ok {
+		if req.HTTPTimeoutSeconds <= 0 {
+			existing.HTTPTimeoutSeconds = 30
+		} else {
+			existing.HTTPTimeoutSeconds = req.HTTPTimeoutSeconds
+		}
+	}
+	if _, ok := rawFields["http_retry_count"]; ok {
+		if req.HTTPRetryCount < 0 {
+			existing.HTTPRetryCount = 0
+		} else {
+			existing.HTTPRetryCount = req.HTTPRetryCount
+		}
+	}
 	if _, ok := rawFields["notify_config"]; ok {
 		if req.NotifyConfig == "" {
 			existing.NotifyConfig = "{}"

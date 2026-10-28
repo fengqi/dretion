@@ -103,6 +103,8 @@ web/src/
 | `github_token` | GitHub Token | `''` |
 | `check_interval_minutes` | 自动检测间隔（分钟） | `360` |
 | `check_cache_minutes` | 检测缓存时间（分钟） | `10` |
+| `http_timeout_seconds` | 网络请求超时（秒），作用于所有经 `FetchHTTP` 发出的请求 | `30` |
+| `http_retry_count` | 网络请求重试次数，仅网络错误（连接失败、超时）时重试，收到 HTTP 响应不重试 | `0` |
 | `notify_config` | 通知渠道配置（JSON 字符串） | `{}` |
 | `notify_channel` | 通知渠道（ntfy/gotify/bark/serverchan3） | `''` |
 | `agent_endpoint` | Agent 上报地址（dretion 公网可达 URL） | `''` |
@@ -272,6 +274,7 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - `FetchHTTP` 透传浏览器 `User-Agent`、`Accept`、`Accept-Language`（从 context 读取）
 - 提取方式分三种（regex/pipe/none），通用 `service.ExtractVersion()` 实现
 - 提取逻辑统一在 `fetchLatestVersion` / `fetchCurrentVersion` 末尾执行，三个 `Check*` 函数只负责 HTTP 请求 + JSONPath/CSS 选择器
+- 所有出站网络请求（版本检测、当前部署版本 api/html_scrape、通知推送）统一走 `service.FetchHTTP`，超时/重试从 settings 读取；4xx/5xx 统一报错（格式 `HTTP <code>: <body>`，GitHub release 404 回退 tags 依赖该格式）
 - check_config 和 current_version_config 的 `extract_mode` / `extract_regex` / `extract_pipe` 字段由 `extractConfig` struct 统一解析
 - Agent 脚本零外部依赖，JSON 解析用 grep/cut；提取在服务端完成
 - 安装命令为一键式 `curl URL | sh`，token 由服务端动态注入

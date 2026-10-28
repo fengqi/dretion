@@ -1,11 +1,10 @@
 package service
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
 	"strings"
 
 	"github.com/fengqi/dretion/model"
@@ -17,13 +16,8 @@ func sendNtfy(cfg *model.NtfyConfig, title, message string) error {
 		"title":   title,
 		"message": message,
 	})
-	resp, err := http.Post(cfg.Server, "application/json", bytes.NewReader(body))
-	if err != nil {
+	if _, err := FetchHTTP(context.Background(), cfg.Server, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("ntfy 请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("ntfy HTTP %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -34,13 +28,8 @@ func sendGotify(cfg *model.GotifyConfig, title, message string) error {
 		"title":   title,
 		"message": message,
 	})
-	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
-	if err != nil {
+	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("gotify 请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("gotify HTTP %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -58,13 +47,8 @@ func sendBark(cfg *model.BarkConfig, title, message string) error {
 		"group":       "dretion",
 	}
 	body, _ := json.Marshal(payload)
-	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
-	if err != nil {
+	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("bark 请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("bark HTTP %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -77,13 +61,8 @@ func sendServerChan3(cfg *model.ServerChan3Config, title, message string) error 
 		"tags":  "dretion",
 	}
 	body, _ := json.Marshal(payload)
-	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
-	if err != nil {
+	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("serverchan3 请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("serverchan3 HTTP %d", resp.StatusCode)
 	}
 	return nil
 }

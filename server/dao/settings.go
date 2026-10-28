@@ -18,6 +18,8 @@ func GetSettings() (*model.Settings, error) {
 		CheckIntervalMinutes: 1440,
 		CheckCacheMinutes:    10,
 		PageSize:             10,
+		HTTPTimeoutSeconds:   30,
+		HTTPRetryCount:       0,
 		NotifyConfig:         "{}",
 		NotifyChannel:        "",
 	}
@@ -49,6 +51,14 @@ func GetSettings() (*model.Settings, error) {
 		case "page_size":
 			if v, err := cast.ToIntE(value); err == nil && v > 0 {
 				s.PageSize = v
+			}
+		case "http_timeout_seconds":
+			if v, err := cast.ToIntE(value); err == nil && v > 0 {
+				s.HTTPTimeoutSeconds = v
+			}
+		case "http_retry_count":
+			if v, err := cast.ToIntE(value); err == nil && v >= 0 {
+				s.HTTPRetryCount = v
 			}
 		}
 	}
@@ -90,6 +100,12 @@ func UpdateSettings(s *model.Settings) error {
 		return err
 	}
 	if err := upsert("page_size", cast.ToString(s.PageSize)); err != nil {
+		return err
+	}
+	if err := upsert("http_timeout_seconds", cast.ToString(s.HTTPTimeoutSeconds)); err != nil {
+		return err
+	}
+	if err := upsert("http_retry_count", cast.ToString(s.HTTPRetryCount)); err != nil {
 		return err
 	}
 

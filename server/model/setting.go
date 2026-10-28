@@ -5,6 +5,8 @@ type Settings struct {
 	CheckIntervalMinutes int    `json:"check_interval_minutes"`
 	CheckCacheMinutes    int    `json:"check_cache_minutes"`
 	PageSize             int    `json:"page_size"`
+	HTTPTimeoutSeconds   int    `json:"http_timeout_seconds"`
+	HTTPRetryCount       int    `json:"http_retry_count"`
 	NotifyConfig         string `json:"notify_config"`
 	NotifyChannel        string `json:"notify_channel"`
 	AgentEndpoint        string `json:"agent_endpoint"`

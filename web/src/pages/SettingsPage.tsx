@@ -37,11 +37,28 @@ const cacheOptions = [
   { value: '1440', label: '24 小时' },
 ]
 
+const timeoutOptions = [
+  { value: '10', label: '10 秒' },
+  { value: '30', label: '30 秒' },
+  { value: '60', label: '60 秒' },
+  { value: '120', label: '120 秒' },
+]
+
+const retryOptions = [
+  { value: '0', label: '不重试' },
+  { value: '1', label: '1 次' },
+  { value: '2', label: '2 次' },
+  { value: '3', label: '3 次' },
+  { value: '5', label: '5 次' },
+]
+
 export default function SettingsPage() {
   const [githubToken, setGithubToken] = useState('')
   const [checkInterval, setCheckInterval] = useState('1440')
   const [checkCache, setCheckCache] = useState('10')
   const [pageSize, setPageSize] = useState('10')
+  const [httpTimeout, setHttpTimeout] = useState('30')
+  const [httpRetry, setHttpRetry] = useState('0')
   const [notifyChannel, setNotifyChannel] = useState('')
   const [agentEndpoint, setAgentEndpoint] = useState('')
   const [agentReportFrequency, setAgentReportFrequency] = useState('weekly')
@@ -57,6 +74,8 @@ export default function SettingsPage() {
         setCheckInterval(String(s.check_interval_minutes || 1440))
         setCheckCache(String(s.check_cache_minutes || 10))
         setPageSize(String(s.page_size || 10))
+        setHttpTimeout(String(s.http_timeout_seconds || 30))
+        setHttpRetry(String(s.http_retry_count ?? 0))
         setNotifyChannel(s.notify_channel || 'none')
         setAgentEndpoint(s.agent_endpoint || '')
         setAgentReportFrequency(s.agent_report_frequency || 'weekly')
@@ -76,6 +95,8 @@ export default function SettingsPage() {
         check_interval_minutes: Number(checkInterval),
         check_cache_minutes: Number(checkCache),
         page_size: Number(pageSize),
+        http_timeout_seconds: Number(httpTimeout),
+        http_retry_count: Number(httpRetry),
         notify_channel: notifyChannel === 'none' ? '' : notifyChannel,
         agent_endpoint: agentEndpoint,
         agent_report_frequency: agentReportFrequency,
@@ -144,6 +165,36 @@ return (
             </Select>
             <span className="text-xs text-muted-foreground ml-0 md:ml-3">
               距离上次检查未超过该时间则跳过
+            </span>
+          </FormRow>
+          <FormRow label="请求超时">
+            <Select value={httpTimeout} onValueChange={setHttpTimeout}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {timeoutOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-muted-foreground ml-0 md:ml-3">
+              版本检测与通知推送的 HTTP 超时时间
+            </span>
+          </FormRow>
+          <FormRow label="请求重试次数">
+            <Select value={httpRetry} onValueChange={setHttpRetry}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {retryOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-muted-foreground ml-0 md:ml-3">
+              仅网络错误（连接失败、超时）时重试
             </span>
           </FormRow>
           <FormRow label="每页条数">

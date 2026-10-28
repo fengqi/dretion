@@ -97,6 +97,8 @@ export interface Settings {
   check_interval_minutes: number
   check_cache_minutes: number
   page_size: number
+  http_timeout_seconds: number
+  http_retry_count: number
   notify_config: {
     ntfy?: { server: string; topic: string }
     gotify?: { server: string; token: string }
@@ -200,6 +202,8 @@ interface SettingsRaw {
   check_interval_minutes: number
   check_cache_minutes: number
   page_size: number
+  http_timeout_seconds: number
+  http_retry_count: number
   notify_config: unknown
   notify_channel: string
   agent_endpoint: string
