@@ -13,11 +13,20 @@ if command -v curl >/dev/null 2>&1; then
   _dl_OD()  { curl -fsSL --connect-timeout 10 --max-time 30 -o "$1" -D "$2" -H "Authorization: Bearer $TOKEN" "$3"; }
   _dl_get() { curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $TOKEN" "$1"; }
   _dl_post(){ curl -fsSL --connect-timeout 10 --max-time 30 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1" "$2" >/dev/null 2>&1; }
+  # 拉配置用：body 写入 $1，stdout 输出 HTTP 状态码（不带 -f，404 时也能拿到状态）
+  _dl_cfg() { curl -sSL --connect-timeout 10 --max-time 30 -o "$1" -w '%%{http_code}' -H "Authorization: Bearer $TOKEN" "$2"; }
 elif command -v wget >/dev/null 2>&1; then
   _dl_O()   { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q "$2"; }
   _dl_OD()  { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q -S "$3" 2>"$2"; }
   _dl_get() { wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -qO- "$1"; }
   _dl_post(){ wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" --header="Content-Type: application/json" --post-data="$1" -qO- "$2" >/dev/null 2>&1; }
+  # 拉配置用：body 写入 $1，stdout 输出 HTTP 状态码（从 -S 的 stderr 里解析最后一条状态行）
+  _dl_cfg() {
+    _cfg_st=$(mktemp) || _cfg_st=/tmp/dretion_cfg_st
+    wget --connect-timeout=10 --timeout=30 --header="Authorization: Bearer $TOKEN" -O "$1" -q -S "$2" 2>"$_cfg_st"
+    grep -o 'HTTP/[0-9.]* [0-9][0-9][0-9]' "$_cfg_st" | tail -1 | cut -d' ' -f2
+    rm -f "$_cfg_st"
+  }
 else
   echo "dretion: need curl or wget" >&2; exit 1
 fi
@@ -55,7 +64,13 @@ if [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] && [ -s "$TMPF" ]; then
 fi
 
 # 2. Fetch command config
-CFG=$(_dl_get "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
+# 复用 TMPF 存放配置 body（trap 会在退出时清理）
+CFG_ST=$(_dl_cfg "$TMPF" "$ENDPOINT/api/software/$SOFTWARE_ID/agent-script" 2>/dev/null)
+CFG=$(cat "$TMPF" 2>/dev/null)
+if [ "$CFG_ST" = "404" ]; then
+  echo "dretion: software '$SOFTWARE_NAME' (id=$SOFTWARE_ID) not found on server, likely deleted; consider uninstalling the agent"
+  exit 1
+fi
 CMD=$(echo "$CFG" | grep -o '"command":"[^"]*"' | cut -d'"' -f4)
 SRC=$(echo "$CFG" | grep -o '"output_source":"[^"]*"' | cut -d'"' -f4)
 [ -z "$CMD" ] && { echo "dretion: invalid config"; exit 1; }
