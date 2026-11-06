@@ -19,6 +19,9 @@ type CheckConfig struct {
 	Body   string      `json:"body"`
 	Auth   *AuthConfig `json:"auth"`
 
+	// 从响应头提取版本（仅 api 类型；设置后跳过 body 的 JSONPath 提取）
+	Header string `json:"header"`
+
 	// 结构化提取
 	Expression string `json:"expression"`
 	Selector   string `json:"selector"`

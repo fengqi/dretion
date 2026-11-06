@@ -16,7 +16,7 @@ func sendNtfy(cfg *model.NtfyConfig, title, message string) error {
 		"title":   title,
 		"message": message,
 	})
-	if _, err := FetchHTTP(context.Background(), cfg.Server, "POST", string(body), nil, nil); err != nil {
+	if _, _, err := FetchHTTP(context.Background(), cfg.Server, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("ntfy 请求失败: %w", err)
 	}
 	return nil
@@ -28,7 +28,7 @@ func sendGotify(cfg *model.GotifyConfig, title, message string) error {
 		"title":   title,
 		"message": message,
 	})
-	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
+	if _, _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("gotify 请求失败: %w", err)
 	}
 	return nil
@@ -47,7 +47,7 @@ func sendBark(cfg *model.BarkConfig, title, message string) error {
 		"group":       "dretion",
 	}
 	body, _ := json.Marshal(payload)
-	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
+	if _, _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("bark 请求失败: %w", err)
 	}
 	return nil
@@ -61,7 +61,7 @@ func sendServerChan3(cfg *model.ServerChan3Config, title, message string) error 
 		"tags":  "dretion",
 	}
 	body, _ := json.Marshal(payload)
-	if _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
+	if _, _, err := FetchHTTP(context.Background(), url, "POST", string(body), nil, nil); err != nil {
 		return fmt.Errorf("serverchan3 请求失败: %w", err)
 	}
 	return nil

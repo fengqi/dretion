@@ -31,7 +31,8 @@ func ContextWithBrowserHeaders(ctx context.Context, header http.Header) context.
 // FetchHTTP 统一的网络请求出口：版本检测（远程最新版 + 当前部署 api/html_scrape）和
 // 通知推送都经由本函数发出。超时与重试次数从全局设置读取（http_timeout_seconds / http_retry_count）。
 // 仅在未收到响应的网络错误（连接失败、超时等）时重试；收到 HTTP 响应后不重试，4xx/5xx 直接报错。
-func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthConfig, extraHeaders map[string]string) ([]byte, error) {
+// 返回响应体和响应头（响应头供 api 类型的响应头提取使用，不需要时可忽略）。
+func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthConfig, extraHeaders map[string]string) ([]byte, http.Header, error) {
 	if method == "" {
 		method = "GET"
 	}
@@ -59,7 +60,7 @@ func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthCo
 		}
 		req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
 		if err != nil {
-			return nil, fmt.Errorf("创建请求失败: %w", err)
+			return nil, nil, fmt.Errorf("创建请求失败: %w", err)
 		}
 
 		// 基础默认值，被以下依次覆盖：实时浏览器头 > extraHeaders > auth
@@ -115,16 +116,16 @@ func FetchHTTP(ctx context.Context, url, method, body string, auth *model.AuthCo
 		respBody, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
-			return nil, fmt.Errorf("读取响应失败: %w", err)
+			return nil, nil, fmt.Errorf("读取响应失败: %w", err)
 		}
 
 		// 4xx/5xx 统一视为失败；部分需要登录的页面会返回 403 的 HTML，也不能当作正常结果
 		if resp.StatusCode >= 400 {
-			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
+			return nil, resp.Header, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
 		}
 
-		return respBody, nil
+		return respBody, resp.Header, nil
 	}
 
-	return nil, lastErr
+	return nil, nil, lastErr
 }

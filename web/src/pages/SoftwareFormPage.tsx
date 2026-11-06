@@ -31,6 +31,7 @@ interface FormState {
   check_url: string
   check_method: string
   check_body: string
+  check_header: string
   check_selector: string
   check_auth: AuthConfig
   check_extract_mode: ExtractMode
@@ -44,6 +45,7 @@ interface FormState {
   current_version_method: string
   current_version_expression: string
   current_version_body: string
+  current_version_header: string
   current_version_selector: string
   current_version_auth: AuthConfig
   current_version_extract_mode: ExtractMode
@@ -71,6 +73,7 @@ const emptyForm: FormState = {
   check_url: '',
   check_method: 'GET',
   check_body: '',
+  check_header: '',
   check_selector: '',
   check_auth: { ...emptyAuth },
   check_extract_mode: 'none',
@@ -84,6 +87,7 @@ const emptyForm: FormState = {
   current_version_method: 'GET',
   current_version_expression: '',
   current_version_body: '',
+  current_version_header: '',
   current_version_selector: '',
   current_version_auth: { ...emptyAuth },
   current_version_extract_mode: 'none',
@@ -113,7 +117,12 @@ function buildCheckConfig(form: FormState): Record<string, unknown> {
   } else {
     base.url = form.check_url
     base.method = form.check_method
-    base.expression = form.check_expression || undefined
+    if (form.check_type === 'api' && form.check_header) {
+      // 指定响应头字段时，从响应头取值，不再走 body 的 JSONPath
+      base.header = form.check_header
+    } else {
+      base.expression = form.check_expression || undefined
+    }
     if (form.check_type === 'html_scrape') {
       base.selector = form.check_selector
     }
@@ -147,7 +156,12 @@ function buildCurrentVersionConfig(form: FormState): Record<string, unknown> | n
   const base: Record<string, unknown> = {
     url: form.current_version_url,
     method: form.current_version_method,
-    expression: form.current_version_expression || undefined,
+  }
+  if (form.current_version_type === 'api' && form.current_version_header) {
+    // 指定响应头字段时，从响应头取值，不再走 body 的 JSONPath
+    base.header = form.current_version_header
+  } else {
+    base.expression = form.current_version_expression || undefined
   }
   if (form.current_version_type === 'html_scrape') {
     base.selector = form.current_version_selector
@@ -203,6 +217,7 @@ export default function SoftwareFormPage() {
           check_url: (config.url as string) || '',
           check_method: (config.method as string) || 'GET',
           check_body: (config.body as string) || '',
+          check_header: (config.header as string) || '',
           check_selector: (config.selector as string) || '',
           check_auth: (config.auth as AuthConfig) || { ...emptyAuth },
           current_version_type: (sw.current_version_type as VersionType) || 'manual',
@@ -211,6 +226,7 @@ export default function SoftwareFormPage() {
           current_version_method: (cvConfig.method as string) || 'GET',
           current_version_expression: (cvConfig.expression as string) || '',
           current_version_body: (cvConfig.body as string) || '',
+          current_version_header: (cvConfig.header as string) || '',
           current_version_selector: (cvConfig.selector as string) || '',
           current_version_auth: (cvConfig.auth as AuthConfig) || { ...emptyAuth },
           current_version_extract_mode: (cvConfig.extract_mode as ExtractMode) || 'none',
@@ -530,13 +546,22 @@ export default function SoftwareFormPage() {
                   />
                 </FormRow>
               )}
-              <FormRow label="表达式">
+              <FormRow label="响应头字段">
                 <Input
-                  value={form.check_expression}
-                  onChange={(e) => set({ check_expression: e.target.value })}
-                  placeholder=".data.latest_version"
+                  value={form.check_header}
+                  onChange={(e) => set({ check_header: e.target.value })}
+                  placeholder="从响应头取版本，如 X-Version-Id（可选）"
                 />
               </FormRow>
+              {!form.check_header && (
+                <FormRow label="表达式">
+                  <Input
+                    value={form.check_expression}
+                    onChange={(e) => set({ check_expression: e.target.value })}
+                    placeholder=".data.latest_version"
+                  />
+                </FormRow>
+              )}
               <FormRow label="认证">
                 <AuthForm auth={form.check_auth} onChange={(a) => set({ check_auth: a })} />
               </FormRow>
@@ -659,13 +684,22 @@ export default function SoftwareFormPage() {
                   />
                 </FormRow>
               )}
-              <FormRow label="表达式">
+              <FormRow label="响应头字段">
                 <Input
-                  value={form.current_version_expression}
-                  onChange={(e) => set({ current_version_expression: e.target.value })}
-                  placeholder=".version"
+                  value={form.current_version_header}
+                  onChange={(e) => set({ current_version_header: e.target.value })}
+                  placeholder="从响应头取版本，如 X-Version-Id（可选）"
                 />
               </FormRow>
+              {!form.current_version_header && (
+                <FormRow label="表达式">
+                  <Input
+                    value={form.current_version_expression}
+                    onChange={(e) => set({ current_version_expression: e.target.value })}
+                    placeholder=".version"
+                  />
+                </FormRow>
+              )}
               <FormRow label="认证">
                 <AuthForm auth={form.current_version_auth} onChange={(a) => set({ current_version_auth: a })} />
               </FormRow>

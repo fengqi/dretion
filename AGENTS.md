@@ -183,6 +183,8 @@ web/src/
 
 **HTTP API：** 发 HTTP 请求，按 JSONPath 提取。支持 GET/POST/PUT/PATCH/DELETE/HEAD，支持 Basic/Bearer/自定义 Header。配置：`{"url": "...", "method": "GET", "expression": ".version", "auth": {...}}`
 
+可选 `header` 字段直接从**响应头**取值（如 `{"url": "...", "header": "X-Version-Id"}`），设置后跳过 body 的 JSONPath 提取；响应头不存在该字段时报错。响应头的值仍会经过 regex/pipe 提取链处理（如 Mattermost `X-Version-Id` 为 `12.0.1.构建号.commitHash.true`，配 `extract_regex: ^\d+\.\d+\.\d+` 裁成 `12.0.1`）。前端表单填写"响应头字段"后隐藏"表达式"输入。
+
 **HTML 抓取：** 发 HTTP 请求获取页面，CSS 选择器提取。配置：`{"url": "...", "method": "GET", "selector": ".version > a", "auth": {...}}`
 
 ### 提取方式
@@ -203,7 +205,7 @@ web/src/
 | html_scrape | 抓取页面获取，支持提取方式（regex/pipe/none） |
 | agent | 自动上报（agent 脚本） |
 
-`api` 和 `html_scrape` 类型的提取方式与最新版本检测一致：先 JSONPath/CSS 选择器筛选，再对结果做提取。
+`api` 和 `html_scrape` 类型的提取方式与最新版本检测一致：先 JSONPath/CSS 选择器筛选，再对结果做提取。`api` 类型同样支持 `header` 响应头取值（见上文 HTTP API 检测方式）。
 
 ### Agent 自动上报
 

@@ -29,11 +29,11 @@ func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, ra
 	// 先取 releases/latest；若仓库没有 release 则回退到 tags
 	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", cfg.Repo)
 	usingTags := false
-	respBody, err := FetchHTTP(ctx, url, "GET", "", nil, headers)
+	respBody, _, err := FetchHTTP(ctx, url, "GET", "", nil, headers)
 	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
 		usingTags = true
 		url = fmt.Sprintf("https://api.github.com/repos/%s/tags?per_page=1", cfg.Repo)
-		respBody, err = FetchHTTP(ctx, url, "GET", "", nil, headers)
+		respBody, _, err = FetchHTTP(ctx, url, "GET", "", nil, headers)
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("GitHub API 请求失败: %w", err)
@@ -60,12 +60,21 @@ func CheckGitHubRelease(ctx context.Context, cfg *model.CheckConfig) (result, ra
 }
 
 func CheckAPI(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput string, err error) {
-	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, cfg.Body, cfg.Auth, nil)
+	respBody, respHeader, err := FetchHTTP(ctx, cfg.URL, cfg.Method, cfg.Body, cfg.Auth, nil)
 	if err != nil {
 		return "", "", fmt.Errorf("API 请求失败: %w", err)
 	}
 
 	rawOutput = string(respBody)
+
+	// 指定了响应头字段时，直接取响应头的值，跳过 body 的 JSONPath 提取
+	if cfg.Header != "" {
+		text := respHeader.Get(cfg.Header)
+		if text == "" {
+			return "", rawOutput, fmt.Errorf("响应头中不存在字段: %s", cfg.Header)
+		}
+		return text, rawOutput, nil
+	}
 
 	text := rawOutput
 	if cfg.Expression != "" || cfg.ExtractMode == "" {
@@ -87,7 +96,7 @@ func CheckAPI(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput st
 }
 
 func CheckHTMLScrape(ctx context.Context, cfg *model.CheckConfig) (result, rawOutput string, err error) {
-	respBody, err := FetchHTTP(ctx, cfg.URL, cfg.Method, "", cfg.Auth, nil)
+	respBody, _, err := FetchHTTP(ctx, cfg.URL, cfg.Method, "", cfg.Auth, nil)
 	if err != nil {
 		return "", "", fmt.Errorf("HTML 页面请求失败: %w", err)
 	}
