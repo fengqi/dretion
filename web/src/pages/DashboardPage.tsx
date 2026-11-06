@@ -281,23 +281,24 @@ export default function DashboardPage() {
                   <TableCell className="font-medium">{s.name}</TableCell>
                   <TableCell className="max-w-[300px]">
                     <div className="flex items-center gap-2 text-sm min-w-0">
-                      {s.current_version ? (
-                        <span className="text-muted-foreground truncate max-w-[130px]" title={s.current_version}>{s.current_version}</span>
-                      ) : (
-                        <span className="text-muted-foreground italic">—</span>
-                      )}
-                      {s.latest_version && (
+                      {s.status === 'outdated' ? (
                         <>
-                          {s.status === 'outdated' && (
-                            <span className="text-muted-foreground shrink-0">→</span>
+                          {s.current_version ? (
+                            <span className="text-muted-foreground truncate max-w-[130px]" title={s.current_version}>{s.current_version}</span>
+                          ) : (
+                            <span className="text-muted-foreground italic">—</span>
                           )}
-                          <span
-                            className={`truncate max-w-[130px] ${s.status === 'outdated' ? 'text-foreground' : 'text-muted-foreground'}`}
-                            title={s.latest_version}
-                          >
+                          <span className="text-muted-foreground shrink-0">→</span>
+                          <span className="truncate max-w-[130px] text-foreground" title={s.latest_version}>
                             {s.latest_version}
                           </span>
                         </>
+                      ) : s.latest_version || s.current_version ? (
+                        <span className="text-muted-foreground truncate max-w-[130px]" title={s.latest_version || s.current_version}>
+                          {s.latest_version || s.current_version}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground italic">—</span>
                       )}
                     </div>
                   </TableCell>

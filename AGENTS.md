@@ -326,7 +326,7 @@ client 机器通过 agent 脚本自动上报当前版本，适用于不方便从
 - 内容区 `max-width: 1200px` 水平居中
 - 登录页居中表单，max-width 380px
 - 表单使用水平 label-input 布局（label 120px 右对齐，`items-start` + `pt-2`）
-- 仪表盘表格列：名称 / 版本状态（current → latest）/ 状态标签 / 启用开关 / 操作（检测 | 历史 | 编辑 | 删除）
+- 仪表盘表格列：名称 / 版本状态（有更新时显示 current → latest，版本一致只显示一个）/ 状态标签 / 启用开关 / 操作（检测 | 历史 | 编辑 | 删除）
 - 新增/编辑软件三段：基本信息 → 最新版本检测方式 → 当前部署版本。网站 URL 自动识别 GitHub 并切换检测方式
 - 最新版本检测和当前部署版本（api/html_scrape）共用 `ExtractModeSection` 组件，提取方式为 regex/pipe/none
 - agent 模式额外显示检测命令、输出源、提取测试、AI 提示词、安装命令
